@@ -15,11 +15,33 @@ export function hashPassword(password: string): string {
 }
 
 export async function authenticateUser(username: string, password: string): Promise<{ user: StaffUser, token: string } | null> {
-  const { data, error } = await supabase.from('staff_users').select('*').eq('username', username).eq('is_active', true).single();
+  const cleanUser = String(username || '').trim();
+  const cleanPass = String(password || '');
+  if (!cleanUser || !cleanPass) return null;
+
+  let { data, error } = await supabase
+    .from('staff_users')
+    .select('*')
+    .eq('username', cleanUser)
+    .eq('is_active', true)
+    .maybeSingle();
+
+  if (!data && !error) {
+    const fallback = await supabase
+      .from('staff_users')
+      .select('*')
+      .ilike('username', cleanUser)
+      .eq('is_active', true)
+      .limit(1);
+    if (fallback.data && fallback.data.length > 0) {
+      data = fallback.data[0];
+    }
+  }
+
   if (error || !data) return null;
   
-  if (data.pin_hash === hashPassword(password)) {
-    const token = Buffer.from(username + ':' + data.pin_hash).toString('base64');
+  if (data.pin_hash === hashPassword(cleanPass)) {
+    const token = Buffer.from(data.username + ':' + data.pin_hash).toString('base64');
     return { user: data, token };
   }
   
@@ -33,7 +55,12 @@ export async function validateSession(token: string | null): Promise<StaffUser |
     const [username, hash] = decoded.split(':');
     if (!username || !hash) return null;
     
-    const { data, error } = await supabase.from('staff_users').select('*').eq('username', username).eq('is_active', true).single();
+    const { data } = await supabase
+      .from('staff_users')
+      .select('*')
+      .eq('username', username)
+      .eq('is_active', true)
+      .maybeSingle();
     if (data && data.pin_hash === hash) {
       return data;
     }

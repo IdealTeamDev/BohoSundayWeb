@@ -5,6 +5,10 @@ import { supabase } from '@/lib/supabase';
 // Helper for authorization
 async function authCheck(req: NextRequest) {
   const token = req.headers.get('x-admin-token');
+  const secret = process.env.ADMIN_SECRET_TOKEN;
+  if (secret && token === secret) {
+    return { id: 'legacy-admin', username: 'admin', role: 'admin' as const, name: 'Admin', is_active: true };
+  }
   const user = await validateSession(token);
   // Only admins can manage staff
   if (!user || user.role !== 'admin') {

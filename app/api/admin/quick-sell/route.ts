@@ -4,6 +4,7 @@ import { addEmailToQueue } from '@/lib/emailQueue';
 import { getDynamicTickets } from '@/lib/tickets';
 import { getTicketStatus, getRemainingStock, markAsSold, isLockedByWebCustomer } from '@/lib/lockStore';
 import { validateSession } from '@/lib/authStore';
+import { encodeSaleAbonoPaymentRef } from '@/lib/abonoHelper';
 
 export async function POST(req: NextRequest) {
   try {
@@ -17,7 +18,15 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { ticketId: rawTicketId, quantity, buyerInfo, stageId } = body;
+    const {
+      ticketId: rawTicketId,
+      quantity,
+      buyerInfo,
+      stageId,
+      isAbono = false,
+      abonoAmount = 0,
+      abonoNote = '',
+    } = body;
 
     if (!rawTicketId || !buyerInfo || !quantity) {
       return NextResponse.json({ error: 'Datos incompletos' }, { status: 400 });
@@ -66,6 +75,19 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const totalExpectedPrice = isGuestRequest ? 0 : (Number(ticket.price) || 0) * Number(quantity);
+    const parsedAbono = Math.max(0, Number(abonoAmount) || 0);
+    const effectiveIsAbono = Boolean(isAbono && !isGuestRequest);
+
+    const paymentRef = effectiveIsAbono
+      ? encodeSaleAbonoPaymentRef('manual-sale', {
+          isAbono: true,
+          totalPrice: totalExpectedPrice,
+          amountPaid: Math.min(totalExpectedPrice, parsedAbono),
+          note: abonoNote,
+        })
+      : 'manual-sale';
+
     // Normalize buyerInfo fields on the backend as well
     const normalizedBuyerInfo = {
       name: String(buyerInfo.name || '').trim(),
@@ -89,7 +111,7 @@ export async function POST(req: NextRequest) {
     );
 
     // Immediately approve the order (passes createdOrder as fallback so purchased_tickets is always written)
-    await approveOrder(orderId, 'manual-sale', createdOrder);
+    await approveOrder(orderId, paymentRef, createdOrder);
     await markAsSold(ticket.id, 'admin-quick-sell', tickets);
 
     // Queue client email confirmation containing QR code with a timeout guard
@@ -110,11 +132,14 @@ export async function POST(req: NextRequest) {
       console.warn(`[Quick Sell] ⚠️ Sale ${orderId} was recorded in DB, but email dispatch was deferred/failed:`, emailErr);
     }
 
-    console.log(`[Quick Sell] ✅ Manual sale successfully registered for Order ${orderId}`);
+    console.log(`[Quick Sell] ✅ Manual sale successfully registered for Order ${orderId} (isAbono=${effectiveIsAbono})`);
 
     return NextResponse.json({
       success: true,
       orderId,
+      isAbono: effectiveIsAbono,
+      totalPrice: totalExpectedPrice,
+      amountPaid: effectiveIsAbono ? Math.min(totalExpectedPrice, parsedAbono) : totalExpectedPrice,
     });
   } catch (error: any) {
     console.error('[Quick Sell API] 🚨 Exception registering manual sale:', error);

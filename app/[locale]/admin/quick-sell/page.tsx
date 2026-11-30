@@ -310,8 +310,8 @@ export default function QuickSellPage() {
   const params = useParams();
   const currentLocale = (params?.locale as 'es' | 'en') || 'es';
 
-  // Navigation View State: 'resumen' | 'venta' | 'mapa' | 'compras' | 'preregistro' | 'etapas' | 'zonas'
-  const [activeView, setActiveView] = useState<'resumen' | 'venta' | 'mapa' | 'compras' | 'preregistro' | 'etapas' | 'zonas'>('resumen');
+  // Navigation View State: 'resumen' | 'venta' | 'mapa' | 'compras' | 'abonos' | 'preregistro' | 'etapas' | 'zonas' | 'usuarios'
+  const [activeView, setActiveView] = useState<'resumen' | 'venta' | 'mapa' | 'compras' | 'abonos' | 'preregistro' | 'etapas' | 'zonas' | 'usuarios'>('resumen');
 
   // Authentication State
   const [checkingAuth, setCheckingAuth] = useState<boolean>(true);
@@ -347,7 +347,7 @@ export default function QuickSellPage() {
     totalGuestAttendees: 0,
     totalGuestCheckIns: 0,
   });
-  const [purchasedTypeFilter, setPurchasedTypeFilter] = useState<'all' | 'paid' | 'guests' | 'pending'>('all');
+  const [purchasedTypeFilter, setPurchasedTypeFilter] = useState<'all' | 'paid' | 'guests' | 'abonos' | 'pending'>('all');
   const [zoneStats, setZoneStats] = useState<Array<{
     zone: string;
     name: string;
@@ -368,6 +368,37 @@ export default function QuickSellPage() {
   const [stages, setStages] = useState<any[]>([]);
   const [selectedStageId, setSelectedStageId] = useState<string>('');
   const [activeStageId, setActiveStageId] = useState<string | null>(null);
+
+  // Abono (Partial Payment) State for Registrar Venta
+  const [saleIsAbono, setSaleIsAbono] = useState<boolean>(false);
+  const [saleAbonoAmount, setSaleAbonoAmount] = useState<string>('');
+  const [saleAbonoNote, setSaleAbonoNote] = useState<string>('');
+
+  // Dedicated Abonos View & Edit Modal State
+  const [abonoSalesList, setAbonoSalesList] = useState<any[]>([]);
+  const [abonoLocksList, setAbonoLocksList] = useState<any[]>([]);
+  const [abonosLoading, setAbonosLoading] = useState<boolean>(false);
+  const [editingAbonoSale, setEditingAbonoSale] = useState<any | null>(null);
+  const [editAbonoMode, setEditAbonoMode] = useState<'add' | 'set' | 'full'>('add');
+  const [editAbonoInputAmount, setEditAbonoInputAmount] = useState<string>('');
+  const [editAbonoNote, setEditAbonoNote] = useState<string>('');
+  const [savingAbonoEdit, setSavingAbonoEdit] = useState<boolean>(false);
+
+  // Edit Lock Abono Modal State
+  const [editingLockAbonoItem, setEditingLockAbonoItem] = useState<any | null>(null);
+  const [editLockAbonoAmount, setEditLockAbonoAmount] = useState<string>('');
+  const [editLockClientName, setEditLockClientName] = useState<string>('');
+  const [savingLockAbono, setSavingLockAbono] = useState<boolean>(false);
+
+  // Staff / Users Management State
+  const [staffUsersList, setStaffUsersList] = useState<any[]>([]);
+  const [staffLoading, setStaffLoading] = useState<boolean>(false);
+  const [newStaffName, setNewStaffName] = useState<string>('');
+  const [newStaffUsername, setNewStaffUsername] = useState<string>('');
+  const [newStaffPin, setNewStaffPin] = useState<string>('');
+  const [newStaffRole, setNewStaffRole] = useState<'admin' | 'bouncer'>('admin');
+  const [creatingStaff, setCreatingStaff] = useState<boolean>(false);
+  const [staffFeedback, setStaffFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Zone Attribute Manager State
   const [zonesList, setZonesList] = useState<ZoneCategoryConfig[]>([]);
@@ -1377,15 +1408,344 @@ export default function QuickSellPage() {
     }
   };
 
+  // Fetch Dedicated Abonos Data (Sales with Abono + Locked Tables with Abono)
+  const fetchAbonosData = useCallback(async (edition = selectedEditionFilter) => {
+    setAbonosLoading(true);
+    try {
+      const token = localStorage.getItem('admin_token') || '';
+      const params = new URLSearchParams({
+        page: '1',
+        limit: '150',
+        edition: edition || 'all',
+        type: 'abonos',
+      });
+
+      const [resSales, resLocks] = await Promise.all([
+        fetch(`/api/admin/quick-sell/purchased-tickets?${params.toString()}`, {
+          headers: { 'x-admin-token': token },
+        }),
+        fetch('/api/admin/quick-sell/locks', {
+          headers: { 'x-admin-token': token },
+        }),
+      ]);
+
+      if (resSales.ok) {
+        const salesJson = await resSales.json();
+        if (salesJson.success) {
+          setAbonoSalesList(salesJson.data || []);
+        }
+      }
+
+      if (resLocks.ok) {
+        const locksJson = await resLocks.json();
+        if (locksJson.success) {
+          const adminLocks = (locksJson.locks || []).filter((l: any) => l.isAdminLock);
+          setAbonoLocksList(adminLocks);
+        }
+      }
+    } catch (err) {
+      console.error('Error fetching abonos data:', err);
+    } finally {
+      setAbonosLoading(false);
+    }
+  }, [selectedEditionFilter]);
+
+  const openEditAbonoModal = (saleItem: any) => {
+    setEditingAbonoSale(saleItem);
+    // If it was already an abono with remaining balance, default to 'add' (sumar nuevo abono).
+    // If it was a 100% manual sale being converted to abono, default to 'set' (definir valor abonado).
+    if (saleItem.isAbono && saleItem.remainingBalance > 0) {
+      setEditAbonoMode('add');
+      setEditAbonoInputAmount('');
+    } else {
+      setEditAbonoMode('set');
+      setEditAbonoInputAmount(String(saleItem.amountPaid || saleItem.totalPrice || saleItem.ticketPrice || ''));
+    }
+    setEditAbonoNote(saleItem.abonoNote || '');
+  };
+
+  const handleSaveAbonoEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingAbonoSale) return;
+
+    const cleanNum = Number(String(editAbonoInputAmount).replace(/\D/g, '')) || 0;
+    if ((editAbonoMode === 'add' || editAbonoMode === 'set') && cleanNum <= 0) {
+      alert('Por favor ingresa un monto válido en pesos (COP).');
+      return;
+    }
+
+    setSavingAbonoEdit(true);
+    try {
+      const token = localStorage.getItem('admin_token') || '';
+      const payload: any = {
+        orderId: editingAbonoSale.orderId,
+        isAbono: true,
+        note: editAbonoNote,
+      };
+
+      if (editAbonoMode === 'full') {
+        payload.markPaidFull = true;
+      } else if (editAbonoMode === 'add') {
+        payload.addAmount = cleanNum;
+      } else {
+        payload.amountPaid = cleanNum;
+      }
+
+      const res = await fetch('/api/admin/quick-sell/purchased-tickets', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-token': token,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await res.json();
+      if (res.ok && data.success) {
+        alert(data.message);
+        setEditingAbonoSale(null);
+        await Promise.all([
+          fetchAbonosData(selectedEditionFilter),
+          fetchPurchasedTickets(
+            purchasedPage,
+            selectedZone,
+            purchasedSearch,
+            purchasedLimit,
+            selectedEditionFilter,
+            purchasedTypeFilter === 'pending' ? 'all' : purchasedTypeFilter
+          ),
+          fetchResumenData(),
+        ]);
+      } else {
+        alert(data.error || 'Error al actualizar el abono.');
+      }
+    } catch (err) {
+      console.error('Error saving abono edit:', err);
+      alert('Error de red al guardar el abono.');
+    } finally {
+      setSavingAbonoEdit(false);
+    }
+  };
+
+  const handleQuickLiquidateAbono = async (saleItem: any) => {
+    const confirmed = window.confirm(
+      `¿Confirmas que ${saleItem.buyerName} (${saleItem.ticketName} #${saleItem.ticketNumber || ''}) ya pagó el 100% del saldo pendiente ($${Number(saleItem.remainingBalance || 0).toLocaleString('es-CO')} COP)?`
+    );
+    if (!confirmed) return;
+
+    try {
+      const token = localStorage.getItem('admin_token') || '';
+      const res = await fetch('/api/admin/quick-sell/purchased-tickets', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-token': token,
+        },
+        body: JSON.stringify({
+          orderId: saleItem.orderId,
+          isAbono: true,
+          markPaidFull: true,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        alert(data.message);
+        await Promise.all([
+          fetchAbonosData(selectedEditionFilter),
+          fetchPurchasedTickets(
+            purchasedPage,
+            selectedZone,
+            purchasedSearch,
+            purchasedLimit,
+            selectedEditionFilter,
+            purchasedTypeFilter === 'pending' ? 'all' : purchasedTypeFilter
+          ),
+        ]);
+      } else {
+        alert(data.error || 'Error al liquidar el saldo.');
+      }
+    } catch (err) {
+      console.error('Error liquidating abono:', err);
+      alert('Error de red al liquidar el saldo.');
+    }
+  };
+
+  const handleSaveLockAbonoModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingLockAbonoItem) return;
+
+    const cleanNum = Number(String(editLockAbonoAmount).replace(/\D/g, '')) || 0;
+    setSavingLockAbono(true);
+    try {
+      const token = localStorage.getItem('admin_token') || '';
+      const res = await fetch('/api/admin/quick-sell/locks', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-token': token,
+        },
+        body: JSON.stringify({
+          action: 'update_abono',
+          ticketId: editingLockAbonoItem.ticketId,
+          hasAbono: cleanNum > 0,
+          abonoAmount: cleanNum,
+          clientName: editLockClientName.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        alert(data.message);
+        setEditingLockAbonoItem(null);
+        await fetchAbonosData(selectedEditionFilter);
+      } else {
+        alert(data.error || 'Error al actualizar el abono del bloqueo.');
+      }
+    } catch (err) {
+      console.error('Error saving lock abono:', err);
+      alert('Error de red al actualizar el abono del bloqueo.');
+    } finally {
+      setSavingLockAbono(false);
+    }
+  };
+
+  // Staff Users Management Functions
+  const fetchStaffUsers = useCallback(async () => {
+    setStaffLoading(true);
+    try {
+      const token = localStorage.getItem('admin_token') || '';
+      const res = await fetch('/api/admin/staff', {
+        headers: { 'x-admin-token': token },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data)) {
+          setStaffUsersList(data);
+        }
+      }
+    } catch (err) {
+      console.error('Error fetching staff users:', err);
+    } finally {
+      setStaffLoading(false);
+    }
+  }, []);
+
+  const handleCreateStaffUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStaffFeedback(null);
+    if (!newStaffName.trim() || !newStaffUsername.trim() || !newStaffPin.trim()) {
+      setStaffFeedback({ type: 'error', message: 'Por favor completa nombre, usuario y contraseña.' });
+      return;
+    }
+
+    setCreatingStaff(true);
+    try {
+      const token = localStorage.getItem('admin_token') || '';
+      const res = await fetch('/api/admin/staff', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-token': token,
+        },
+        body: JSON.stringify({
+          name: newStaffName.trim(),
+          username: newStaffUsername.trim(),
+          pin: newStaffPin.trim(),
+          role: newStaffRole,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.id) {
+        setStaffFeedback({
+          type: 'success',
+          message: `✅ Usuario "${data.username}" (${data.name}) creado exitosamente.`,
+        });
+        setNewStaffName('');
+        setNewStaffUsername('');
+        setNewStaffPin('');
+        fetchStaffUsers();
+      } else {
+        setStaffFeedback({
+          type: 'error',
+          message: data.error || 'Error al crear el usuario.',
+        });
+      }
+    } catch (err) {
+      console.error('Error creating staff user:', err);
+      setStaffFeedback({ type: 'error', message: 'Error de red al crear el usuario.' });
+    } finally {
+      setCreatingStaff(false);
+    }
+  };
+
+  const handleChangeStaffPassword = async (staffUser: any) => {
+    const newPass = window.prompt(
+      `Ingresa la nueva contraseña para el usuario "${staffUser.username}" (${staffUser.name}):`
+    );
+    if (!newPass || !newPass.trim()) return;
+
+    try {
+      const token = localStorage.getItem('admin_token') || '';
+      const res = await fetch('/api/admin/staff', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-token': token,
+        },
+        body: JSON.stringify({
+          id: staffUser.id,
+          pin: newPass.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        alert(`Contraseña actualizada para ${staffUser.username}.`);
+      } else {
+        alert(data.error || 'Error al cambiar la contraseña.');
+      }
+    } catch (err) {
+      console.error('Error changing password:', err);
+      alert('Error de red al cambiar la contraseña.');
+    }
+  };
+
+  const handleDeleteStaffUser = async (staffUser: any) => {
+    const confirmed = window.confirm(
+      `¿Estás seguro de eliminar al usuario "${staffUser.username}" (${staffUser.name})?`
+    );
+    if (!confirmed) return;
+
+    try {
+      const token = localStorage.getItem('admin_token') || '';
+      const res = await fetch(`/api/admin/staff?id=${encodeURIComponent(staffUser.id)}`, {
+        method: 'DELETE',
+        headers: { 'x-admin-token': token },
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        fetchStaffUsers();
+      } else {
+        alert(data.error || 'Error al eliminar el usuario.');
+      }
+    } catch (err) {
+      console.error('Error deleting staff user:', err);
+      alert('Error de red al eliminar el usuario.');
+    }
+  };
+
   useEffect(() => {
     if (activeView === 'compras') {
       const delayDebounceFn = setTimeout(() => {
         fetchPurchasedTickets(purchasedPage, selectedZone, purchasedSearch, purchasedLimit, selectedEditionFilter, purchasedTypeFilter === 'pending' ? 'all' : purchasedTypeFilter);
         fetchPendingOrders(selectedEditionFilter, purchasedSearch, selectedZone);
+        fetchAbonosData(selectedEditionFilter);
       }, 300);
       return () => clearTimeout(delayDebounceFn);
+    } else if (activeView === 'abonos') {
+      fetchAbonosData(selectedEditionFilter);
+    } else if (activeView === 'usuarios') {
+      fetchStaffUsers();
     }
-  }, [activeView, purchasedPage, selectedZone, purchasedSearch, purchasedLimit, selectedEditionFilter, purchasedTypeFilter, fetchPurchasedTickets, fetchPendingOrders]);
+  }, [activeView, purchasedPage, selectedZone, purchasedSearch, purchasedLimit, selectedEditionFilter, purchasedTypeFilter, fetchPurchasedTickets, fetchPendingOrders, fetchAbonosData, fetchStaffUsers]);
 
   // Handle Edition Actions
   const handleSetActiveEdition = async (slug: string) => {
@@ -1738,6 +2098,13 @@ export default function QuickSellPage() {
     e.preventDefault();
     setSubmitError(null);
     if (!validateForm()) return;
+
+    const cleanAbonoNum = Number(String(saleAbonoAmount).replace(/\D/g, '')) || 0;
+    if (saleIsAbono && !isGuestTicket && cleanAbonoNum <= 0) {
+      setSubmitError('Por favor ingresa el valor abonado por el cliente para registrar la venta con abono.');
+      return;
+    }
+
     setLoadingSale(true);
 
     const prefixDigits = form.phonePrefix.replace(/\D/g, '');
@@ -1772,6 +2139,9 @@ export default function QuickSellPage() {
           quantity: finalQty,
           buyerInfo,
           stageId: selectedStageId,
+          isAbono: saleIsAbono && !isGuestTicket,
+          abonoAmount: saleIsAbono && !isGuestTicket ? cleanAbonoNum : totalPrice,
+          abonoNote: saleAbonoNote.trim(),
         }),
       });
 
@@ -1809,6 +2179,7 @@ export default function QuickSellPage() {
       setLoadingSale(false);
       fetchResumenData();
       fetchTicketsData();
+      fetchAbonosData(selectedEditionFilter);
 
     } catch (err) {
       console.error('Error submitting quick sell:', err);
@@ -1827,6 +2198,9 @@ export default function QuickSellPage() {
       docNumber: '',
     });
     setQuantity(1);
+    setSaleIsAbono(false);
+    setSaleAbonoAmount('');
+    setSaleAbonoNote('');
     setShowSuccessModal(false);
     setModalData(null);
     setErrors({});
@@ -1955,6 +2329,21 @@ export default function QuickSellPage() {
 
             <button
               type="button"
+              data-view="abonos"
+              aria-current={activeView === 'abonos' ? 'page' : undefined}
+              onClick={() => setActiveView('abonos')}
+            >
+              <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M15 9.5c0-1.4-1.3-2.5-3-2.5s-3 1.1-3 2.5 1.3 2 3 2.5 3 1.1 3 2.5-1.3 2.5-3 2.5-3-1.1-3-2.5"/></svg>
+              Abonos y Saldos
+              {(abonoSalesList.filter((s) => !s.isFullyPaid).length + abonoLocksList.filter((l) => l.hasAbono).length) > 0 && (
+                <span className="count">
+                  {abonoSalesList.filter((s) => !s.isFullyPaid).length + abonoLocksList.filter((l) => l.hasAbono).length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
               data-view="preregistro"
               aria-current={activeView === 'preregistro' ? 'page' : undefined}
               onClick={() => setActiveView('preregistro')}
@@ -1981,6 +2370,16 @@ export default function QuickSellPage() {
             >
               <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
               Atributos de Zonas
+            </button>
+
+            <button
+              type="button"
+              data-view="usuarios"
+              aria-current={activeView === 'usuarios' ? 'page' : undefined}
+              onClick={() => setActiveView('usuarios')}
+            >
+              <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              Usuarios y Accesos
             </button>
           </nav>
 
@@ -2267,6 +2666,68 @@ export default function QuickSellPage() {
                       {errors.quantity && <span className="help" style={{ color: 'var(--sold)' }}>{errors.quantity}</span>}
                     </div>
                   )}
+
+                  {/* Opción de Pago Completo vs Venta con Abono */}
+                  {!isGuestTicket && (
+                    <div
+                      style={{
+                        marginTop: '14px',
+                        padding: '14px 16px',
+                        borderRadius: 'var(--r-control)',
+                        background: saleIsAbono ? '#FAF0D8' : '#FAF8F5',
+                        border: saleIsAbono ? '1.5px solid #D9B45F' : '1px solid var(--line)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '13.5px', color: 'var(--ink)' }}>
+                          <input
+                            type="checkbox"
+                            checked={saleIsAbono}
+                            onChange={(e) => setSaleIsAbono(e.target.checked)}
+                            style={{ width: '16px', height: '16px', accentColor: 'var(--olive-700)', cursor: 'pointer' }}
+                          />
+                          <span>💰 ¿Esta venta se registra con ABONO (pago parcial)?</span>
+                        </label>
+                        <span className={`pill ${saleIsAbono ? 'pill-warn' : 'pill-ok'}`}>
+                          {saleIsAbono ? 'Modalidad: Abono / Pago Parcial' : 'Modalidad: Pago Completo (100%)'}
+                        </span>
+                      </div>
+
+                      {saleIsAbono && (() => {
+                        const cleanAbonoNum = Number(String(saleAbonoAmount).replace(/\D/g, '')) || 0;
+                        const remainingBal = Math.max(0, totalPrice - cleanAbonoNum);
+                        return (
+                          <div style={{ marginTop: '12px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+                            <div className="field" style={{ margin: 0 }}>
+                              <label htmlFor="abono-val">Valor abonado por el cliente (COP)</label>
+                              <input
+                                id="abono-val"
+                                type="text"
+                                inputMode="numeric"
+                                placeholder="Ej: 3000000"
+                                value={saleAbonoAmount}
+                                onChange={(e) => setSaleAbonoAmount(e.target.value.replace(/[^\d]/g, ''))}
+                              />
+                              <span className="help">
+                                Abonado hoy: <b>${cleanAbonoNum.toLocaleString('es-CO')}</b> · Saldo pendiente: <b style={{ color: '#B07D1E' }}>${remainingBal.toLocaleString('es-CO')} COP</b>
+                              </span>
+                            </div>
+                            <div className="field" style={{ margin: 0 }}>
+                              <label htmlFor="abono-nota">Nota del abono (opcional)</label>
+                              <input
+                                id="abono-nota"
+                                type="text"
+                                placeholder="Ej: Abonó 50% por transferencia Bancolombia"
+                                value={saleAbonoNote}
+                                onChange={(e) => setSaleAbonoNote(e.target.value)}
+                              />
+                              <span className="help">Quedará en el listado de Ventas con Abono para editar después.</span>
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  )}
                 </div>
 
                 {/* Comprador Fieldset */}
@@ -2522,7 +2983,13 @@ export default function QuickSellPage() {
 
                 <div style={{ padding: '16px 20px' }}>
                   <button type="submit" className="btn btn-primary btn-lg" disabled={loadingSale}>
-                    {loadingSale ? 'Procesando...' : (isGuestTicket ? '⭐ Registrar Invitado y Generar QR' : 'Confirmar Venta y Generar QR')}
+                    {loadingSale
+                      ? 'Procesando...'
+                      : isGuestTicket
+                      ? '⭐ Registrar Invitado y Generar QR'
+                      : saleIsAbono
+                      ? '💰 Confirmar Venta con Abono y Generar QR'
+                      : 'Confirmar Venta y Generar QR'}
                   </button>
                 </div>
               </form>
@@ -2543,9 +3010,25 @@ export default function QuickSellPage() {
                     <span>Zona</span>
                     <b>{selectedTicket?.zone ? selectedTicket.zone.toUpperCase() : 'General'}</b>
                   </div>
+                  {saleIsAbono && !isGuestTicket && (() => {
+                    const cleanAbonoNum = Number(String(saleAbonoAmount).replace(/\D/g, '')) || 0;
+                    const rem = Math.max(0, totalPrice - cleanAbonoNum);
+                    return (
+                      <>
+                        <div className="line" style={{ color: 'var(--ok)' }}>
+                          <span>Abono recibido hoy</span>
+                          <b>${cleanAbonoNum.toLocaleString('es-CO')}</b>
+                        </div>
+                        <div className="line" style={{ color: '#B07D1E' }}>
+                          <span>Saldo pendiente</span>
+                          <b>${rem.toLocaleString('es-CO')}</b>
+                        </div>
+                      </>
+                    );
+                  })()}
                   <div className="total">
-                    <span>{isGuestTicket ? 'Total (Sin costo)' : 'Total a cobrar'}</span>
-                    <b>{isGuestTicket ? '$0 COP (CORTESÍA)' : `${totalPrice.toLocaleString('es-CO')}`}</b>
+                    <span>{isGuestTicket ? 'Total (Sin costo)' : saleIsAbono ? 'Valor total mesa/entrada' : 'Total a cobrar'}</span>
+                    <b>{isGuestTicket ? '$0 COP (CORTESÍA)' : `$${totalPrice.toLocaleString('es-CO')}`}</b>
                   </div>
                   
                   <div className="note">
@@ -2567,17 +3050,28 @@ export default function QuickSellPage() {
             <header className="topbar" style={{ margin: '-24px -28px 24px' }}>
               <div>
                 <h2>Mapa de mesas</h2>
-                <div className="sub">Toca una mesa para bloquearla, liberarla o vender en el momento</div>
+                <div className="sub">Toca una mesa para bloquearla (con o sin abono), liberarla o vender en el momento</div>
               </div>
               <div className="actions">
+                <button type="button" className="btn btn-ghost" onClick={() => setActiveView('abonos')}>
+                  💰 Ver Abonos y Saldos
+                </button>
                 <button type="button" className="btn btn-ghost" onClick={() => fetchResumenData()}>Actualizar mapa</button>
               </div>
             </header>
 
             <div className="map-shell" style={{ maxWidth: '1600px', margin: '0 auto' }}>
               <AdminEventMap
-                onSelectTicketForSale={(ticketId) => {
+                onSelectTicketForSale={(ticketId, prefillAbono) => {
                   setSelectedTicketId(ticketId);
+                  if (prefillAbono && prefillAbono.hasAbono) {
+                    setSaleIsAbono(true);
+                    setSaleAbonoAmount(String(prefillAbono.abonoAmount || ''));
+                    setSaleAbonoNote(prefillAbono.note || 'Abono previo desde bloqueo de mesa');
+                    if (prefillAbono.clientName && !form.name) {
+                      setForm((prev) => ({ ...prev, name: prefillAbono.clientName || prev.name }));
+                    }
+                  }
                   setActiveView('venta');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
@@ -2589,6 +3083,7 @@ export default function QuickSellPage() {
                 onRefreshStats={() => {
                   fetchResumenData();
                   fetchPurchasedTickets();
+                  fetchAbonosData(selectedEditionFilter);
                 }}
               />
             </div>
@@ -2604,6 +3099,13 @@ export default function QuickSellPage() {
                 </div>
               </div>
               <div className="actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setActiveView('abonos')}
+                >
+                  💰 Ir a Listado de Abonos
+                </button>
                 <button
                   type="button"
                   className="btn btn-bronze"
@@ -2692,13 +3194,14 @@ export default function QuickSellPage() {
                 <select
                   value={purchasedTypeFilter}
                   onChange={(e) => {
-                    const newType = e.target.value as 'all' | 'paid' | 'guests' | 'pending';
+                    const newType = e.target.value as 'all' | 'paid' | 'guests' | 'abonos' | 'pending';
                     setPurchasedTypeFilter(newType);
                     setPurchasedPage(1);
                   }}
                 >
                   <option value="all">Todas las entradas (Aprobadas)</option>
                   <option value="paid">Solo compras pagadas</option>
+                  <option value="abonos">💰 Ventas con Abono</option>
                   <option value="guests">Solo invitados (Cortesía)</option>
                   <option value="pending">⏳ Órdenes pendientes ({pendingOrdersList.length})</option>
                 </select>
@@ -2736,7 +3239,7 @@ export default function QuickSellPage() {
                       <th>Zona</th>
                       <th>Edición</th>
                       <th>Estado</th>
-                      <th style={{ textAlign: 'right' }}>Valor</th>
+                      <th style={{ textAlign: 'right' }}>Valor / Abono</th>
                       <th style={{ textAlign: 'center' }}>Acciones</th>
                     </tr>
                   </thead>
@@ -2858,6 +3361,10 @@ export default function QuickSellPage() {
                         const totalAcc = item.totalAccesos || 0;
                         const isComplete = totalAcc > 0 && item.accesosRestantes === 0;
                         const isPartial = usedAccesses > 0 && !isComplete;
+                        const isCourtesy =
+                          item.ticketPrice === 0 ||
+                          item.ticketId === 'invitado_anytime' ||
+                          (item.ticketName && item.ticketName.toLowerCase().includes('invitado'));
 
                         return (
                         <tr key={item.orderId + item.ticketId}>
@@ -2865,7 +3372,18 @@ export default function QuickSellPage() {
                             <div className="who">
                               <b>{item.buyerName}</b>
                               <span>{item.buyerEmail} · {item.buyerPhone}</span>
-                              <span className="ord">{item.orderId}</span>
+                              <span className="ord">
+                                {item.orderId}{' '}
+                                {item.isManualSale ? (
+                                  <span className="pill pill-muted" style={{ fontSize: '10px', padding: '1px 6px', marginLeft: '4px' }}>
+                                    MANUAL ADMIN
+                                  </span>
+                                ) : (
+                                  <span className="pill pill-muted" style={{ fontSize: '10px', padding: '1px 6px', marginLeft: '4px' }}>
+                                    WEB PASARELA
+                                  </span>
+                                )}
+                              </span>
                             </div>
                           </td>
                           <td>
@@ -2888,21 +3406,62 @@ export default function QuickSellPage() {
                             </span>
                           </td>
                           <td>
-                            {item.accesosRestantes < item.totalAccesos ? (
-                              <span className="pill pill-ok">Check-in hecho</span>
-                            ) : (
-                              <span className="pill pill-warn">Sin check-in</span>
-                            )}
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
+                              {item.accesosRestantes < item.totalAccesos ? (
+                                <span className="pill pill-ok">Check-in hecho</span>
+                              ) : (
+                                <span className="pill pill-warn">Sin check-in</span>
+                              )}
+                              {item.isAbono && !item.isFullyPaid && (
+                                <span className="pill pill-warn" style={{ background: '#FAF0D8', color: '#8A5A00', fontWeight: 600 }}>
+                                  💰 Con Abono (Falta saldo)
+                                </span>
+                              )}
+                              {item.isAbono && item.isFullyPaid && (
+                                <span className="pill pill-ok">
+                                  ✅ Abono liquidado 100%
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="amt">
-                            {(item.ticketPrice === 0 || item.ticketId === 'invitado_anytime' || (item.ticketName && item.ticketName.toLowerCase().includes('invitado'))) ? (
+                            {isCourtesy ? (
                               <span className="pill pill-bronze" style={{ fontSize: '11px', display: 'inline-block' }}>Gratis / Invitado</span>
+                            ) : item.isAbono ? (
+                              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px' }}>
+                                <span>Total: ${(Number(item.totalPrice || item.ticketPrice) || 0).toLocaleString('es-CO')}</span>
+                                <span style={{ fontSize: '11.5px', color: 'var(--ok)', fontWeight: 600 }}>
+                                  Abonado: ${(Number(item.amountPaid) || 0).toLocaleString('es-CO')}
+                                </span>
+                                {item.remainingBalance > 0 && (
+                                  <span style={{ fontSize: '11.5px', color: '#B07D1E', fontWeight: 700 }}>
+                                    Debe: ${(Number(item.remainingBalance) || 0).toLocaleString('es-CO')}
+                                  </span>
+                                )}
+                              </div>
                             ) : (
                               `$${(Number(item.ticketPrice) || 0).toLocaleString('es-CO')}`
                             )}
                           </td>
                           <td style={{ textAlign: 'center' }}>
-                            <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
+                            <div style={{ display: 'flex', gap: '6px', justifyContent: 'center', flexWrap: 'wrap' }}>
+                              {/* SOLO las ventas manuales de admin pueden editarse como abono; las de pasarela web no */}
+                              {item.isManualSale && !isCourtesy && (
+                                <button
+                                  type="button"
+                                  className="rowact"
+                                  style={{
+                                    borderColor: item.isAbono && !item.isFullyPaid ? '#D9B45F' : undefined,
+                                    background: item.isAbono && !item.isFullyPaid ? '#FAF0D8' : undefined,
+                                    color: item.isAbono && !item.isFullyPaid ? '#6E5623' : undefined,
+                                    fontWeight: 600,
+                                  }}
+                                  title="Editar abono o marcar que fue pagada con abono / liquidar saldo"
+                                  onClick={() => openEditAbonoModal(item)}
+                                >
+                                  {item.isAbono ? '✏️ Editar Abono' : '💰 Pasar a Abono'}
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 className="rowact"
@@ -3563,7 +4122,654 @@ export default function QuickSellPage() {
               )}
             </div>
           </div>
+
+          {/* ---------- 8. ABONOS Y SALDOS VIEW ---------- */}
+          <div className={`view ${activeView === 'abonos' ? 'is-active' : ''}`} id="v-abonos">
+            <header className="topbar" style={{ margin: '-24px -28px 24px' }}>
+              <div>
+                <h2>Abonos y Saldos Pendientes</h2>
+                <div className="sub">
+                  Control separado de mesas vendidas con abono y mesas bloqueadas con abono (solo ventas manuales de Admin)
+                </div>
+              </div>
+              <div className="actions">
+                <select
+                  value={selectedEditionFilter}
+                  onChange={(e) => {
+                    setSelectedEditionFilter(e.target.value);
+                    fetchAbonosData(e.target.value);
+                  }}
+                  style={{
+                    padding: '8px 12px',
+                    borderRadius: 'var(--r-control)',
+                    border: '1px solid var(--line)',
+                    fontSize: '13px',
+                    background: '#fff',
+                  }}
+                >
+                  <option value="all">Todas las ediciones</option>
+                  {editions.map((ed) => (
+                    <option key={ed.slug} value={ed.slug}>
+                      {ed.name} {ed.is_active ? '★' : ''}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => fetchAbonosData(selectedEditionFilter)}
+                  disabled={abonosLoading}
+                >
+                  {abonosLoading ? 'Actualizando...' : 'Actualizar listados'}
+                </button>
+              </div>
+            </header>
+
+            <div className="stack">
+              {/* LISTADO 1: VENTAS REGISTRADAS CON ABONO */}
+              <div className="card">
+                <div className="card-head">
+                  <div>
+                    <h3>1. Ventas Registradas con Abono ({abonoSalesList.length})</h3>
+                    <p>
+                      Ventas manuales que ya tienen QR emitido pero fueron registradas con abono parcial. Puedes sumar nuevos abonos o marcar cuando ya pagaron el 100%.
+                    </p>
+                  </div>
+                  <div className="right">
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={() => setActiveView('compras')}
+                    >
+                      Pasar otra venta manual a Abono desde Compras
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ overflowX: 'auto' }}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Cliente / Orden</th>
+                        <th>Mesa / Entrada</th>
+                        <th>Edición</th>
+                        <th style={{ textAlign: 'right' }}>Valor Total</th>
+                        <th style={{ textAlign: 'right' }}>Valor Abonado</th>
+                        <th style={{ textAlign: 'right' }}>Saldo Pendiente</th>
+                        <th>Estado de Pago</th>
+                        <th style={{ textAlign: 'center' }}>Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {abonosLoading && abonoSalesList.length === 0 ? (
+                        <tr>
+                          <td colSpan={8} style={{ textAlign: 'center', padding: '30px' }}>
+                            Cargando ventas con abono...
+                          </td>
+                        </tr>
+                      ) : abonoSalesList.length === 0 ? (
+                        <tr>
+                          <td colSpan={8} style={{ textAlign: 'center', padding: '30px' }}>
+                            No hay ventas registradas con abono para este filtro. (Puedes marcar cualquier venta manual como Abono desde la pestaña Compras).
+                          </td>
+                        </tr>
+                      ) : (
+                        abonoSalesList.map((item) => (
+                          <tr key={item.orderId}>
+                            <td>
+                              <div className="who">
+                                <b>{item.buyerName}</b>
+                                <span>{item.buyerEmail} · {item.buyerPhone}</span>
+                                <span className="ord">{item.orderId}</span>
+                                {item.abonoNote && (
+                                  <span style={{ fontSize: '11px', color: '#6E5623', fontStyle: 'italic' }}>
+                                    Nota: {item.abonoNote}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td>
+                              <b>{item.ticketName} {item.ticketNumber ? `#${item.ticketNumber}` : ''}</b>
+                              <div style={{ fontSize: '11px', color: 'var(--ink-3)', textTransform: 'uppercase' }}>
+                                Zona: {item.zone || 'GENERAL'}
+                              </div>
+                            </td>
+                            <td>
+                              <span className="pill pill-muted">{item.editionName || item.editionSlug}</span>
+                            </td>
+                            <td className="amt">
+                              ${Number(item.totalPrice || item.ticketPrice || 0).toLocaleString('es-CO')}
+                            </td>
+                            <td className="amt" style={{ color: 'var(--ok)', fontWeight: 700 }}>
+                              ${Number(item.amountPaid || 0).toLocaleString('es-CO')}
+                            </td>
+                            <td className="amt" style={{ color: item.remainingBalance > 0 ? '#B07D1E' : 'var(--ok)', fontWeight: 700 }}>
+                              ${Number(item.remainingBalance || 0).toLocaleString('es-CO')}
+                            </td>
+                            <td>
+                              {item.isFullyPaid ? (
+                                <span className="pill pill-ok">✅ Pagado 100%</span>
+                              ) : (
+                                <span className="pill pill-warn">⏳ Debe saldo</span>
+                              )}
+                            </td>
+                            <td style={{ textAlign: 'center' }}>
+                              <div style={{ display: 'flex', gap: '6px', justifyContent: 'center', flexWrap: 'wrap' }}>
+                                <button
+                                  type="button"
+                                  className="btn btn-primary"
+                                  style={{ padding: '5px 10px', fontSize: '12px' }}
+                                  onClick={() => openEditAbonoModal(item)}
+                                >
+                                  ✏️ Editar / Sumar Abono
+                                </button>
+                                {!item.isFullyPaid && (
+                                  <button
+                                    type="button"
+                                    className="rowact"
+                                    style={{ borderColor: 'var(--ok)', color: 'var(--ok)', fontWeight: 600 }}
+                                    onClick={() => handleQuickLiquidateAbono(item)}
+                                  >
+                                    ✅ Liquidar 100%
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* LISTADO 2: MESAS BLOQUEADAS CON ABONO */}
+              <div className="card">
+                <div className="card-head">
+                  <div>
+                    <h3>
+                      2. Mesas Bloqueadas con Abono ({abonoLocksList.filter((l) => l.hasAbono).length})
+                    </h3>
+                    <p>
+                      Mesas bloqueadas desde el mapa administrativo por WhatsApp que aún no se han registrado como venta final. Puedes agregar o editar el abono de cualquier bloqueo activo o pasar directamente a registrar la venta.
+                    </p>
+                  </div>
+                  <div className="right">
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={() => setActiveView('mapa')}
+                    >
+                      Ir al Mapa de Mesas
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ overflowX: 'auto' }}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Mesa / Cama</th>
+                        <th>Zona</th>
+                        <th>Cliente / Referencia</th>
+                        <th style={{ textAlign: 'right' }}>Precio Mesa</th>
+                        <th style={{ textAlign: 'right' }}>Valor Abonado</th>
+                        <th style={{ textAlign: 'right' }}>Saldo Restante</th>
+                        <th>Estado Bloqueo</th>
+                        <th style={{ textAlign: 'center' }}>Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {abonosLoading && abonoLocksList.length === 0 ? (
+                        <tr>
+                          <td colSpan={8} style={{ textAlign: 'center', padding: '30px' }}>
+                            Cargando mesas bloqueadas...
+                          </td>
+                        </tr>
+                      ) : abonoLocksList.length === 0 ? (
+                        <tr>
+                          <td colSpan={8} style={{ textAlign: 'center', padding: '30px' }}>
+                            No hay mesas bloqueadas manualmente en este momento.
+                          </td>
+                        </tr>
+                      ) : (
+                        abonoLocksList.map((lk) => (
+                          <tr key={lk.lockKey}>
+                            <td>
+                              <b>{lk.ticketName} {lk.ticketNumber ? `#${lk.ticketNumber}` : ''}</b>
+                              <div className="ord">{lk.ticketId}</div>
+                            </td>
+                            <td>
+                              <span className="pill pill-muted">{String(lk.zone || 'GENERAL').toUpperCase()}</span>
+                            </td>
+                            <td>
+                              <b>{lk.clientName || 'Reserva Staff (WPP)'}</b>
+                            </td>
+                            <td className="amt">
+                              ${Number(lk.ticketPrice || 0).toLocaleString('es-CO')}
+                            </td>
+                            <td className="amt" style={{ color: lk.hasAbono ? 'var(--ok)' : 'var(--ink-3)', fontWeight: 700 }}>
+                              {lk.hasAbono ? `$${Number(lk.abonoAmount || 0).toLocaleString('es-CO')}` : '$0 (Sin abono)'}
+                            </td>
+                            <td className="amt" style={{ color: '#B07D1E', fontWeight: 700 }}>
+                              ${Number(lk.remainingBalance ?? lk.ticketPrice ?? 0).toLocaleString('es-CO')}
+                            </td>
+                            <td>
+                              {lk.hasAbono ? (
+                                <span className="pill pill-warn">🔒 Bloqueada con Abono</span>
+                              ) : (
+                                <span className="pill pill-muted">🔒 Bloqueada sin Abono</span>
+                              )}
+                            </td>
+                            <td style={{ textAlign: 'center' }}>
+                              <div style={{ display: 'flex', gap: '6px', justifyContent: 'center', flexWrap: 'wrap' }}>
+                                <button
+                                  type="button"
+                                  className="rowact"
+                                  style={{ fontWeight: 600 }}
+                                  onClick={() => {
+                                    setEditingLockAbonoItem(lk);
+                                    setEditLockAbonoAmount(lk.abonoAmount ? String(lk.abonoAmount) : '');
+                                    setEditLockClientName(lk.clientName || '');
+                                  }}
+                                >
+                                  {lk.hasAbono ? '✏️ Editar Abono' : '💰 Agregar Abono'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-primary"
+                                  style={{ padding: '5px 10px', fontSize: '12px' }}
+                                  onClick={() => {
+                                    setSelectedTicketId(lk.ticketId);
+                                    if (lk.hasAbono && lk.abonoAmount > 0) {
+                                      setSaleIsAbono(true);
+                                      setSaleAbonoAmount(String(lk.abonoAmount));
+                                      setSaleAbonoNote('Abono previo desde bloqueo de mesa');
+                                    }
+                                    if (lk.clientName && !form.name) {
+                                      setForm((prev) => ({ ...prev, name: lk.clientName }));
+                                    }
+                                    setActiveView('venta');
+                                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                                  }}
+                                >
+                                  🎟️ Registrar Venta
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* ---------- 9. USUARIOS Y ACCESOS VIEW ---------- */}
+          <div className={`view ${activeView === 'usuarios' ? 'is-active' : ''}`} id="v-usuarios">
+            <header className="topbar" style={{ margin: '-24px -28px 24px' }}>
+              <div>
+                <h2>Usuarios y Accesos del Panel</h2>
+                <div className="sub">
+                  Crea nuevos usuarios administradores para el panel web o personal de logística para la app de escaneo QR
+                </div>
+              </div>
+              <div className="actions">
+                <button type="button" className="btn btn-ghost" onClick={fetchStaffUsers} disabled={staffLoading}>
+                  {staffLoading ? 'Actualizando...' : 'Actualizar usuarios'}
+                </button>
+              </div>
+            </header>
+
+            <div className="form-grid">
+              {/* Formulario Crear Nuevo Usuario */}
+              <form onSubmit={handleCreateStaffUser} className="card">
+                <div className="fieldset">
+                  <h4>Crear nuevo usuario</h4>
+                  <p className="hint">
+                    Los usuarios con rol <b>Administrador</b> tienen acceso completo a este panel web. Los usuarios <b>Staff Escáner QR</b> solo ingresan a la app de lectura en puerta.
+                  </p>
+
+                  {staffFeedback && (
+                    <div
+                      style={{
+                        marginBottom: '14px',
+                        padding: '12px 14px',
+                        borderRadius: 'var(--r-control)',
+                        background: staffFeedback.type === 'success' ? 'var(--ok-soft)' : 'var(--sold-soft)',
+                        color: staffFeedback.type === 'success' ? 'var(--ok)' : 'var(--sold)',
+                        fontSize: '13px',
+                        fontWeight: 600,
+                      }}
+                    >
+                      {staffFeedback.message}
+                    </div>
+                  )}
+
+                  <div className="field">
+                    <label htmlFor="st-name">Nombre completo</label>
+                    <input
+                      id="st-name"
+                      type="text"
+                      placeholder="Ej: Juan Martin"
+                      value={newStaffName}
+                      onChange={(e) => setNewStaffName(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="row">
+                    <div className="field">
+                      <label htmlFor="st-user">Usuario (Login)</label>
+                      <input
+                        id="st-user"
+                        type="text"
+                        placeholder="Ej: JuanM"
+                        value={newStaffUsername}
+                        onChange={(e) => setNewStaffUsername(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="field">
+                      <label htmlFor="st-pin">Contraseña</label>
+                      <input
+                        id="st-pin"
+                        type="text"
+                        placeholder="Ej: Boho2026*"
+                        value={newStaffPin}
+                        onChange={(e) => setNewStaffPin(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor="st-role">Rol / Nivel de acceso</label>
+                    <select
+                      id="st-role"
+                      value={newStaffRole}
+                      onChange={(e) => setNewStaffRole(e.target.value as 'admin' | 'bouncer')}
+                    >
+                      <option value="admin">Administrador (Acceso al Panel Web + Taquilla)</option>
+                      <option value="bouncer">Staff Logística (Solo App Escáner QR)</option>
+                    </select>
+                  </div>
+
+                  <button type="submit" className="btn btn-primary btn-lg" disabled={creatingStaff}>
+                    {creatingStaff ? 'Creando usuario...' : '+ Crear Usuario'}
+                  </button>
+                </div>
+              </form>
+
+              {/* Lista de Usuarios Activos */}
+              <div className="card">
+                <div className="card-head">
+                  <div>
+                    <h3>Usuarios registrados ({staffUsersList.length})</h3>
+                    <p>Listado de cuentas con acceso al sistema Boho Sunday</p>
+                  </div>
+                </div>
+                <div style={{ overflowX: 'auto' }}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Nombre</th>
+                        <th>Usuario</th>
+                        <th>Rol</th>
+                        <th style={{ textAlign: 'center' }}>Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {staffLoading && staffUsersList.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} style={{ textAlign: 'center', padding: '24px' }}>
+                            Cargando usuarios...
+                          </td>
+                        </tr>
+                      ) : staffUsersList.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} style={{ textAlign: 'center', padding: '24px' }}>
+                            No hay usuarios registrados.
+                          </td>
+                        </tr>
+                      ) : (
+                        staffUsersList.map((u) => (
+                          <tr key={u.id}>
+                            <td>
+                              <b>{u.name}</b>
+                            </td>
+                            <td>
+                              <span className="ord" style={{ fontSize: '13px', fontWeight: 600 }}>{u.username}</span>
+                            </td>
+                            <td>
+                              <span className={`pill ${u.role === 'admin' ? 'pill-bronze' : 'pill-muted'}`}>
+                                {u.role === 'admin' ? '★ Administrador Panel' : 'Escáner QR'}
+                              </span>
+                            </td>
+                            <td style={{ textAlign: 'center' }}>
+                              <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
+                                <button
+                                  type="button"
+                                  className="rowact"
+                                  onClick={() => handleChangeStaffPassword(u)}
+                                >
+                                  Cambiar clave
+                                </button>
+                                <button
+                                  type="button"
+                                  className="rowact"
+                                  style={{ color: 'var(--sold)' }}
+                                  onClick={() => handleDeleteStaffUser(u)}
+                                >
+                                  Eliminar
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
+      </div>
+
+      {/* ============ MODAL EDITAR ABONO DE VENTA MANUAL ============ */}
+      <div
+        className={`scrim ${editingAbonoSale ? 'is-open' : ''}`}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setEditingAbonoSale(null);
+        }}
+      >
+        {editingAbonoSale && (() => {
+          const total = Number(editingAbonoSale.totalPrice || editingAbonoSale.ticketPrice || 0);
+          const currentPaid = Number(editingAbonoSale.amountPaid || 0);
+          const currentRem = Math.max(0, total - currentPaid);
+          const cleanInputNum = Number(String(editAbonoInputAmount).replace(/\D/g, '')) || 0;
+
+          let previewPaid = currentPaid;
+          if (editAbonoMode === 'full') {
+            previewPaid = total;
+          } else if (editAbonoMode === 'add') {
+            previewPaid = Math.min(total, currentPaid + cleanInputNum);
+          } else {
+            previewPaid = Math.min(total, cleanInputNum);
+          }
+          const previewRem = Math.max(0, total - previewPaid);
+
+          return (
+            <div className="dialog" role="dialog" aria-modal="true" aria-label="Editar Abono de Venta">
+              <header>
+                <h3>💰 Gestionar Abono · {editingAbonoSale.ticketName} {editingAbonoSale.ticketNumber ? `#${editingAbonoSale.ticketNumber}` : ''}</h3>
+                <button type="button" onClick={() => setEditingAbonoSale(null)} aria-label="Cerrar">&times;</button>
+              </header>
+              <form onSubmit={handleSaveAbonoEdit} className="body" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <div style={{ padding: '12px 14px', borderRadius: 'var(--r-control)', background: '#FAF8F5', border: '1px solid var(--line)' }}>
+                  <div style={{ fontWeight: 600, marginBottom: '4px' }}>Cliente: {editingAbonoSale.buyerName}</div>
+                  <div style={{ fontSize: '12px', color: 'var(--ink-2)' }}>Orden: {editingAbonoSale.orderId}</div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginTop: '10px', paddingTop: '10px', borderTop: '1px dashed var(--line)' }}>
+                    <div>
+                      <div style={{ fontSize: '11px', color: 'var(--ink-3)' }}>Valor Total</div>
+                      <b style={{ fontSize: '14px' }}>${total.toLocaleString('es-CO')}</b>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '11px', color: 'var(--ink-3)' }}>Abonado Actual</div>
+                      <b style={{ fontSize: '14px', color: 'var(--ok)' }}>${currentPaid.toLocaleString('es-CO')}</b>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '11px', color: 'var(--ink-3)' }}>Saldo Actual</div>
+                      <b style={{ fontSize: '14px', color: '#B07D1E' }}>${currentRem.toLocaleString('es-CO')}</b>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="field" style={{ margin: 0 }}>
+                  <label>¿Qué acción deseas registrar?</label>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '4px' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px', fontWeight: 500 }}>
+                      <input
+                        type="radio"
+                        name="abonoMode"
+                        checked={editAbonoMode === 'add'}
+                        onChange={() => {
+                          setEditAbonoMode('add');
+                          setEditAbonoInputAmount('');
+                        }}
+                      />
+                      <span>➕ Sumar un nuevo abono al monto que ya tenía abonado</span>
+                    </label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px', fontWeight: 500 }}>
+                      <input
+                        type="radio"
+                        name="abonoMode"
+                        checked={editAbonoMode === 'set'}
+                        onChange={() => {
+                          setEditAbonoMode('set');
+                          setEditAbonoInputAmount(String(currentPaid || ''));
+                        }}
+                      />
+                      <span>✏️ Definir / corregir el monto total abonado hasta hoy</span>
+                    </label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px', fontWeight: 600, color: 'var(--ok)' }}>
+                      <input
+                        type="radio"
+                        name="abonoMode"
+                        checked={editAbonoMode === 'full'}
+                        onChange={() => setEditAbonoMode('full')}
+                      />
+                      <span>✅ Ya pagó la totalidad (Marcar 100% Liquidado: ${total.toLocaleString('es-CO')})</span>
+                    </label>
+                  </div>
+                </div>
+
+                {(editAbonoMode === 'add' || editAbonoMode === 'set') && (
+                  <div className="field" style={{ margin: 0 }}>
+                    <label htmlFor="edit-abono-input">
+                      {editAbonoMode === 'add' ? 'Valor del nuevo abono a sumar (COP)' : 'Monto total abonado por el cliente (COP)'}
+                    </label>
+                    <input
+                      id="edit-abono-input"
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="Ej: 2000000"
+                      value={editAbonoInputAmount}
+                      onChange={(e) => setEditAbonoInputAmount(e.target.value.replace(/[^\d]/g, ''))}
+                      autoFocus
+                    />
+                  </div>
+                )}
+
+                <div className="field" style={{ margin: 0 }}>
+                  <label htmlFor="edit-abono-note">Nota / Observación (opcional)</label>
+                  <input
+                    id="edit-abono-note"
+                    type="text"
+                    placeholder="Ej: Segundo abono por transferencia"
+                    value={editAbonoNote}
+                    onChange={(e) => setEditAbonoNote(e.target.value)}
+                  />
+                </div>
+
+                <div style={{ padding: '12px 14px', borderRadius: 'var(--r-control)', background: '#FAF0D8', border: '1px solid #D9B45F', fontSize: '13px' }}>
+                  <div>Nuevo total abonado quedará en: <b style={{ color: 'var(--ok)' }}>${previewPaid.toLocaleString('es-CO')} COP</b></div>
+                  <div>Nuevo saldo pendiente por pagar: <b style={{ color: previewRem > 0 ? '#B07D1E' : 'var(--ok)' }}>${previewRem.toLocaleString('es-CO')} COP</b></div>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '6px' }}>
+                  <button type="button" className="btn btn-ghost" onClick={() => setEditingAbonoSale(null)}>
+                    Cancelar
+                  </button>
+                  <button type="submit" className="btn btn-primary" disabled={savingAbonoEdit}>
+                    {savingAbonoEdit ? 'Guardando...' : 'Guardar Cambios de Abono'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          );
+        })()}
+      </div>
+
+      {/* ============ MODAL EDITAR ABONO DE MESA BLOQUEADA ============ */}
+      <div
+        className={`scrim ${editingLockAbonoItem ? 'is-open' : ''}`}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setEditingLockAbonoItem(null);
+        }}
+      >
+        {editingLockAbonoItem && (() => {
+          const tablePrice = Number(editingLockAbonoItem.ticketPrice || 0);
+          const cleanInputNum = Number(String(editLockAbonoAmount).replace(/\D/g, '')) || 0;
+          const previewRem = Math.max(0, tablePrice - cleanInputNum);
+
+          return (
+            <div className="dialog" role="dialog" aria-modal="true" aria-label="Abono de Mesa Bloqueada">
+              <header>
+                <h3>🔒 Abono de Bloqueo · {editingLockAbonoItem.ticketName} #{editingLockAbonoItem.ticketNumber}</h3>
+                <button type="button" onClick={() => setEditingLockAbonoItem(null)} aria-label="Cerrar">&times;</button>
+              </header>
+              <form onSubmit={handleSaveLockAbonoModal} className="body" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <div className="field" style={{ margin: 0 }}>
+                  <label htmlFor="lk-abono-val">Valor abonado para este bloqueo (COP)</label>
+                  <input
+                    id="lk-abono-val"
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="Ej: 2000000 (Deja en 0 para quitar abono)"
+                    value={editLockAbonoAmount}
+                    onChange={(e) => setEditLockAbonoAmount(e.target.value.replace(/[^\d]/g, ''))}
+                    autoFocus
+                  />
+                  <span className="help">
+                    Precio mesa: <b>${tablePrice.toLocaleString('es-CO')}</b> · Saldo restante: <b>${previewRem.toLocaleString('es-CO')} COP</b>
+                  </span>
+                </div>
+
+                <div className="field" style={{ margin: 0 }}>
+                  <label htmlFor="lk-client-name">Nombre del cliente / Nota</label>
+                  <input
+                    id="lk-client-name"
+                    type="text"
+                    placeholder="Ej: Cliente WhatsApp"
+                    value={editLockClientName}
+                    onChange={(e) => setEditLockClientName(e.target.value)}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '6px' }}>
+                  <button type="button" className="btn btn-ghost" onClick={() => setEditingLockAbonoItem(null)}>
+                    Cancelar
+                  </button>
+                  <button type="submit" className="btn btn-primary" disabled={savingLockAbono}>
+                    {savingLockAbono ? 'Guardando...' : 'Guardar Abono del Bloqueo'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          );
+        })()}
       </div>
 
       {/* ============ DIÁLOGO EDICIONES (SCRIM MODAL) ============ */}

@@ -6,7 +6,10 @@ import { zoneConfig } from '@/data/zoneConfig';
 import type { Ticket } from '@/types';
 
 interface AdminEventMapProps {
-  onSelectTicketForSale?: (ticketId: string) => void;
+  onSelectTicketForSale?: (
+    ticketId: string,
+    prefillAbono?: { hasAbono: boolean; abonoAmount: number; clientName?: string; note?: string }
+  ) => void;
   onRefreshStats?: () => void;
   onViewPurchase?: (orderId: string) => void;
 }
@@ -62,6 +65,12 @@ export default function AdminEventMap({ onSelectTicketForSale, onRefreshStats, o
   const [loadingMap, setLoadingMap] = useState<boolean>(true);
   const [actionLoading, setActionLoading] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Abono state for locking / updating lock
+  const [lockHasAbono, setLockHasAbono] = useState<boolean>(false);
+  const [lockAbonoAmount, setLockAbonoAmount] = useState<string>('');
+  const [lockClientName, setLockClientName] = useState<string>('');
+  const [editingLockedAbono, setEditingLockedAbono] = useState<boolean>(false);
   
   const containerRef = useRef<HTMLDivElement>(null);
   const [dotSize, setDotSize] = useState(DOT_PX);
@@ -181,9 +190,32 @@ export default function AdminEventMap({ onSelectTicketForSale, onRefreshStats, o
   const handleDotClick = (ticket: Ticket) => {
     setStatusMessage(null);
     setSelectedTicket(ticket);
+    setEditingLockedAbono(false);
+    const existingLock = locksData.find((l: any) => l.ticketId === ticket.id);
+    if (existingLock && existingLock.hasAbono) {
+      setLockHasAbono(true);
+      setLockAbonoAmount(String(existingLock.abonoAmount || ''));
+      setLockClientName(existingLock.clientName || '');
+    } else {
+      setLockHasAbono(false);
+      setLockAbonoAmount('');
+      setLockClientName(existingLock?.clientName || '');
+    }
   };
 
-  const handleLockAction = async (ticketId: string, action: 'lock' | 'unlock') => {
+  const handleLockAction = async (
+    ticketId: string,
+    action: 'lock' | 'unlock' | 'update_abono'
+  ) => {
+    const cleanAbonoNum = Number(String(lockAbonoAmount).replace(/\D/g, '')) || 0;
+    if ((action === 'lock' || action === 'update_abono') && lockHasAbono && cleanAbonoNum <= 0) {
+      setStatusMessage({
+        type: 'error',
+        text: 'Ingresa el valor abonado por el cliente para registrar el bloqueo con abono.',
+      });
+      return;
+    }
+
     setActionLoading(true);
     setStatusMessage(null);
     try {
@@ -198,12 +230,16 @@ export default function AdminEventMap({ onSelectTicketForSale, onRefreshStats, o
           action,
           ticketId,
           durationHours: 24,
+          hasAbono: lockHasAbono && cleanAbonoNum > 0,
+          abonoAmount: lockHasAbono ? cleanAbonoNum : 0,
+          clientName: lockClientName.trim(),
         }),
       });
 
       const data = await res.json();
       if (res.ok && data.success) {
         setStatusMessage({ type: 'success', text: data.message });
+        setEditingLockedAbono(false);
         await fetchTicketsAndStatuses();
         if (onRefreshStats) onRefreshStats();
       } else {
@@ -493,14 +529,139 @@ export default function AdminEventMap({ onSelectTicketForSale, onRefreshStats, o
 
               {ticketStatuses[selectedTicket.id] === 'locked' && (() => {
                 const lockInfo = locksData.find((l: any) => l.ticketId === selectedTicket.id);
+                const cleanAbonoNum = Number(String(lockAbonoAmount).replace(/\D/g, '')) || 0;
+                const remainingFromLock = Math.max(0, (selectedTicket.price || 0) - (lockInfo?.abonoAmount || 0));
+
                 return (
                   <>
                     <div className="kv flex justify-between items-center py-2 border-b border-dashed border-[#EFEADC] text-xs">
                       <span className="text-[#6A695C]">Bloqueado por</span>
-                      <b className="font-serif text-[#26261F]">{lockInfo?.adminUsername || 'Staff (WPP)'}</b>
+                      <b className="font-serif text-[#26261F]">
+                        {lockInfo?.isAdminLock === false ? 'Cliente en Web' : (lockInfo?.clientName || 'Staff (WPP)')}
+                      </b>
                     </div>
 
-                    <div className="pt-3 space-y-2">
+                    <div className="kv flex justify-between items-center py-2 border-b border-dashed border-[#EFEADC] text-xs">
+                      <span className="text-[#6A695C]">Estado de Abono</span>
+                      <b>
+                        {lockInfo?.hasAbono ? (
+                          <span className="px-2 py-0.5 rounded-full text-[11px] bg-[#E7F0E6] text-[#4B7A50] font-semibold">
+                            💰 Abonado: ${(lockInfo.abonoAmount || 0).toLocaleString('es-CO')}
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full text-[11px] bg-[#F3F0E8] text-[#6A695C]">
+                            Sin abono
+                          </span>
+                        )}
+                      </b>
+                    </div>
+
+                    {lockInfo?.hasAbono && (
+                      <div className="kv flex justify-between items-center py-2 border-b border-dashed border-[#EFEADC] text-xs">
+                        <span className="text-[#6A695C]">Saldo pendiente</span>
+                        <b className="font-serif text-[#B07D1E]">${remainingFromLock.toLocaleString('es-CO')}</b>
+                      </div>
+                    )}
+
+                    {/* Formulario para agregar o editar abono de esta mesa bloqueada */}
+                    {editingLockedAbono ? (
+                      <div className="mt-2 p-3 rounded-xl bg-[#FAF8F5] border border-[#E3DDCD] space-y-2.5 text-xs">
+                        <label className="flex items-center gap-2 cursor-pointer font-semibold text-[#26261F]">
+                          <input
+                            type="checkbox"
+                            checked={lockHasAbono}
+                            onChange={(e) => setLockHasAbono(e.target.checked)}
+                            className="w-4 h-4 accent-[#5A6046]"
+                          />
+                          <span>Esta mesa bloqueada tiene abono</span>
+                        </label>
+
+                        {lockHasAbono && (
+                          <div className="space-y-2">
+                            <div>
+                              <label className="block text-[11px] text-[#6A695C] mb-1">Valor abonado (COP)</label>
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                placeholder="Ej: 2000000"
+                                value={lockAbonoAmount}
+                                onChange={(e) => setLockAbonoAmount(e.target.value.replace(/[^\d]/g, ''))}
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-[#D8D2C0] bg-white text-[#26261F] font-semibold"
+                              />
+                              {cleanAbonoNum > 0 && (
+                                <div className="text-[11px] text-[#5A6046] mt-1">
+                                  Abono: <b>${cleanAbonoNum.toLocaleString('es-CO')}</b> · Saldo: <b>${Math.max(0, selectedTicket.price - cleanAbonoNum).toLocaleString('es-CO')}</b>
+                                </div>
+                              )}
+                            </div>
+                            <div>
+                              <label className="block text-[11px] text-[#6A695C] mb-1">Nombre cliente / Nota (opcional)</label>
+                              <input
+                                type="text"
+                                placeholder="Ej: Juan Pérez"
+                                value={lockClientName}
+                                onChange={(e) => setLockClientName(e.target.value)}
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-[#D8D2C0] bg-white text-[#26261F]"
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="flex gap-2 pt-1">
+                          <button
+                            type="button"
+                            disabled={actionLoading}
+                            onClick={() => handleLockAction(selectedTicket.id, 'update_abono')}
+                            className="flex-1 py-2 bg-[#5A6046] text-white rounded-lg font-semibold hover:bg-[#454A34] cursor-pointer"
+                          >
+                            {actionLoading ? 'Guardando...' : 'Guardar abono'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingLockedAbono(false)}
+                            className="px-3 py-2 border border-[#D8D2C0] bg-white text-[#26261F] rounded-lg font-semibold cursor-pointer"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLockHasAbono(Boolean(lockInfo?.hasAbono ?? true));
+                          setLockAbonoAmount(lockInfo?.abonoAmount ? String(lockInfo.abonoAmount) : '');
+                          setLockClientName(lockInfo?.clientName || '');
+                          setEditingLockedAbono(true);
+                        }}
+                        className="w-full mt-2 py-2 border border-[#D9B45F] bg-[#FAF0D8]/60 text-[#6E5623] rounded-lg text-xs font-semibold hover:bg-[#FAF0D8] transition-colors cursor-pointer"
+                      >
+                        {lockInfo?.hasAbono ? '✏️ Editar valor abonado del bloqueo' : '💰 Agregar abono a este bloqueo'}
+                      </button>
+                    )}
+
+                    <div className="pt-2 space-y-2">
+                      {onSelectTicketForSale && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onSelectTicketForSale(
+                              selectedTicket.id,
+                              lockInfo?.hasAbono
+                                ? {
+                                    hasAbono: true,
+                                    abonoAmount: lockInfo.abonoAmount,
+                                    clientName: lockInfo.clientName,
+                                    note: lockInfo.note,
+                                  }
+                                : undefined
+                            )
+                          }
+                          className="btn btn-primary w-full py-2.5 bg-[#5A6046] text-white rounded-lg text-xs font-semibold hover:bg-[#454A34] transition-colors cursor-pointer"
+                        >
+                          Registrar venta directa{lockInfo?.hasAbono ? ' (con abono)' : ''}
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={actionLoading}
@@ -509,41 +670,84 @@ export default function AdminEventMap({ onSelectTicketForSale, onRefreshStats, o
                       >
                         {actionLoading ? 'Liberando...' : 'Liberar la mesa'}
                       </button>
-                      {onSelectTicketForSale && (
-                        <button
-                          type="button"
-                          onClick={() => onSelectTicketForSale(selectedTicket.id)}
-                          className="btn btn-primary w-full py-2.5 bg-[#5A6046] text-white rounded-lg text-xs font-semibold hover:bg-[#454A34] transition-colors cursor-pointer"
-                        >
-                          Registrar venta directa
-                        </button>
-                      )}
                     </div>
                   </>
                 );
               })()}
 
-              {(ticketStatuses[selectedTicket.id] === 'available' || !ticketStatuses[selectedTicket.id]) && (
-                <div className="pt-3 space-y-2">
-                  {onSelectTicketForSale && (
+              {(ticketStatuses[selectedTicket.id] === 'available' || !ticketStatuses[selectedTicket.id]) && (() => {
+                const cleanAbonoNum = Number(String(lockAbonoAmount).replace(/\D/g, '')) || 0;
+                return (
+                  <div className="pt-3 space-y-2.5">
+                    {onSelectTicketForSale && (
+                      <button
+                        type="button"
+                        onClick={() => onSelectTicketForSale(selectedTicket.id)}
+                        className="btn btn-primary w-full py-2.5 bg-[#5A6046] text-white rounded-lg text-xs font-semibold hover:bg-[#454A34] transition-colors cursor-pointer"
+                      >
+                        Registrar venta directa
+                      </button>
+                    )}
+
+                    {/* Opción de Abono al Bloquear Mesa */}
+                    <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#E3DDCD] space-y-2 text-xs">
+                      <label className="flex items-center gap-2 cursor-pointer font-semibold text-[#26261F] select-none">
+                        <input
+                          type="checkbox"
+                          checked={lockHasAbono}
+                          onChange={(e) => setLockHasAbono(e.target.checked)}
+                          className="w-4 h-4 accent-[#5A6046] cursor-pointer"
+                        />
+                        <span>💰 ¿Esta mesa tiene abono para el bloqueo?</span>
+                      </label>
+
+                      {lockHasAbono && (
+                        <div className="space-y-2 pt-1">
+                          <div>
+                            <label className="block text-[11px] text-[#6A695C] mb-1">Valor que la persona abonó (COP)</label>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              placeholder="Ej: 2000000"
+                              value={lockAbonoAmount}
+                              onChange={(e) => setLockAbonoAmount(e.target.value.replace(/[^\d]/g, ''))}
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-[#D8D2C0] bg-white text-[#26261F] font-semibold"
+                            />
+                            {cleanAbonoNum > 0 && (
+                              <div className="text-[11px] text-[#5A6046] mt-1">
+                                Abonado: <b>${cleanAbonoNum.toLocaleString('es-CO')}</b> · Saldo restante: <b>${Math.max(0, selectedTicket.price - cleanAbonoNum).toLocaleString('es-CO')}</b>
+                              </div>
+                            )}
+                          </div>
+                          <div>
+                            <label className="block text-[11px] text-[#6A695C] mb-1">Nombre del cliente / Nota (opcional)</label>
+                            <input
+                              type="text"
+                              placeholder="Ej: María Gómez"
+                              value={lockClientName}
+                              onChange={(e) => setLockClientName(e.target.value)}
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-[#D8D2C0] bg-white text-[#26261F]"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
                     <button
                       type="button"
-                      onClick={() => onSelectTicketForSale(selectedTicket.id)}
-                      className="btn btn-primary w-full py-2.5 bg-[#5A6046] text-white rounded-lg text-xs font-semibold hover:bg-[#454A34] transition-colors cursor-pointer"
+                      disabled={actionLoading}
+                      onClick={() => handleLockAction(selectedTicket.id, 'lock')}
+                      className="btn btn-bronze w-full py-2.5 bg-[#8A6B31] text-white rounded-lg text-xs font-semibold hover:bg-[#775B29] transition-colors cursor-pointer"
                     >
-                      Registrar venta directa
+                      {actionLoading
+                        ? 'Bloqueando...'
+                        : lockHasAbono
+                        ? '🔒 Bloquear mesa con Abono (WPP)'
+                        : 'Bloquear mesa (WPP)'}
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={actionLoading}
-                    onClick={() => handleLockAction(selectedTicket.id, 'lock')}
-                    className="btn btn-bronze w-full py-2.5 bg-[#8A6B31] text-white rounded-lg text-xs font-semibold hover:bg-[#775B29] transition-colors cursor-pointer"
-                  >
-                    {actionLoading ? 'Bloqueando...' : 'Bloquear mesa (WPP)'}
-                  </button>
-                </div>
-              )}
+                  </div>
+                );
+              })()}
 
               {statusMessage && (
                 <div className={`mt-3 p-2.5 rounded-lg text-xs font-semibold ${
