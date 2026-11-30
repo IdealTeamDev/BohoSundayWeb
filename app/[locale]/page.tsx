@@ -21,7 +21,7 @@ export default function Home() {
   {/*Se eleimino un pb-18 para eliminar el espacio adicional que se crea cauando se activa el mapa de ventas */ }
   return (
 
-    <div className="flex flex-col pb-18 flex-1 items-center justify-center bg-[#FFFEEC] font-sans">
+    <div className="flex flex-col pb-18 flex-1 items-center justify-center bg-[#FDFFFD] font-sans">
       {/* Se oculta el Top Bar (Marquee) por el post Boho */}
       <Marquee />
       <Navbar />

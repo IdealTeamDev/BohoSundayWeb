@@ -39,21 +39,23 @@ const customAdminCSS = `
   --shadow:0 1px 2px rgba(51,55,38,.06), 0 8px 24px -16px rgba(51,55,38,.35);
 }
 *{box-sizing:border-box}
-html,body{margin:0;padding:0}
+html,body{margin:0;padding:0;max-width:100vw !important;overflow-x:hidden !important}
+body,.app,button,input,select,textarea{
+  font-family:var(--font-nunito),"Nunito Sans",Nunito,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif !important;
+}
 body{
   background:var(--cream) !important;
   color:var(--ink) !important;
-  font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif !important;
   font-size:14px !important;
   line-height:1.5 !important;
   -webkit-font-smoothing:antialiased !important;
 }
-button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button{color:inherit;cursor:pointer;border:0;background:none}
 :focus-visible{outline:2px solid var(--bronze);outline-offset:2px;border-radius:3px}
 .num{font-family:Fraunces,Georgia,serif !important;font-variant-numeric:tabular-nums !important;letter-spacing:-.01em !important}
 
 /* ---------- Estructura ---------- */
-.app{display:grid !important;grid-template-columns:236px 1fr !important;min-height:100vh !important}
+.app{display:grid !important;grid-template-columns:236px 1fr !important;min-height:100vh !important;width:100% !important;max-width:100vw !important;overflow-x:hidden !important}
 
 /* ---------- Rail izquierdo ---------- */
 .rail{
@@ -61,7 +63,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
   color:#EDEBE0 !important;
   display:flex !important;flex-direction:column !important;
   position:sticky !important;top:0 !important;height:100vh !important;
-  z-index: 20 !important;
+  z-index: 40 !important;
 }
 .brand{padding:22px 20px 18px !important;border-bottom:1px solid rgba(255,255,255,.1) !important}
 .brand .mark{display:flex !important;gap:6px !important;margin-bottom:10px !important;opacity:.85 !important}
@@ -71,6 +73,8 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
   margin:0 !important;letter-spacing:.02em !important;color:#fff !important;
 }
 .brand p{margin:2px 0 0 !important;font-size:11.5px !important;color:rgba(237,235,224,.6) !important}
+.rail-drawer{display:flex !important;flex-direction:column !important;flex:1 !important;min-height:0 !important}
+.drawer-head,.mobile-backdrop,.menu-toggle{display:none !important}
 .nav{padding:14px 12px !important;display:flex !important;flex-direction:column !important;gap:2px !important}
 .nav .group{font-size:10.5px !important;letter-spacing:.08em !important;text-transform:uppercase !important;color:rgba(237,235,224,.45) !important;padding:14px 10px 6px !important}
 .nav button{
@@ -92,7 +96,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .edition-card .lbl{font-size:10.5px !important;letter-spacing:.08em !important;text-transform:uppercase !important;color:rgba(237,235,224,.5) !important}
 .edition-card .name{font-family:Fraunces,Georgia,serif !important;font-size:16px !important;color:#fff !important;margin-top:3px !important}
 .edition-card .live{display:flex !important;align-items:center !important;gap:6px !important;font-size:11.5px !important;color:#CFE0C6 !important;margin-top:4px !important}
-.dot{width:6px !important;height:6px !important;border-radius:50% !important;background:#8FC28A !important;box-shadow:0 0 0 3px rgba(143,194,138,.2) !important}
+.dot{width:6px !important;height:6px !important;border-radius:50% !important;background:#8FC28A !important;box-shadow:0 0 0 3px rgba(143,194,138,.2) !important;display:inline-block !important;flex:none !important}
 .edition-card button{
   margin-top:10px !important;width:100% !important;justify-content:center !important;display:flex !important;
   border:1px solid rgba(255,255,255,.22) !important;border-radius:var(--r-control) !important;
@@ -103,7 +107,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .signout:hover{color:#fff !important}
 
 /* ---------- Barra superior ---------- */
-.main{min-width:0 !important;display:flex !important;flex-direction:column !important}
+.main{min-width:0 !important;width:100% !important;max-width:100% !important;display:flex !important;flex-direction:column !important}
 .topbar{
   position:sticky !important;top:0 !important;z-index:20 !important;
   background:rgba(243,240,232,.88) !important;backdrop-filter:blur(8px) !important;
@@ -112,7 +116,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 }
 .topbar h2{font-family:Fraunces,Georgia,serif !important;font-weight:500 !important;font-size:22px !important;margin:0 !important;letter-spacing:-.01em !important}
 .topbar .sub{font-size:12.5px !important;color:var(--ink-2) !important;margin-top:2px !important}
-.topbar .actions{margin-left:auto !important;display:flex !important;gap:8px !important}
+.topbar .actions{margin-left:auto !important;display:flex !important;gap:8px !important;flex-wrap:wrap !important}
 
 .btn{
   display:inline-flex !important;align-items:center !important;gap:7px !important;
@@ -212,10 +216,10 @@ input:not([type="checkbox"]):not([type="radio"]):focus,select:focus{border-color
 .seg{display:inline-flex !important;border:1px solid var(--line) !important;border-radius:var(--r-control) !important;overflow:hidden !important}
 .seg button{padding:8px 16px !important;font-size:13px !important;color:var(--ink-2) !important}
 .seg button[aria-pressed="true"]{background:var(--olive-700) !important;color:#fff !important;font-weight:500 !important}
-.stepper{display:inline-flex !important;align-items:center !important;border:1px solid var(--line) !important;border-radius:var(--r-control) !important;overflow:hidden !important}
-.stepper button{width:34px !important;height:36px !important;font-size:16px !important;color:var(--ink-2) !important;background:#fff !important}
+.stepper{display:flex !important;align-items:center !important;border:1px solid var(--line) !important;border-radius:var(--r-control) !important;overflow:hidden !important;width:100% !important;background:#fff !important}
+.stepper button{width:38px !important;height:38px !important;flex:none !important;font-size:16px !important;color:var(--ink-2) !important;background:#fff !important}
 .stepper button:hover{background:var(--cream) !important}
-.stepper input{width:52px !important;text-align:center !important;border:0 !important;border-left:1px solid var(--line) !important;border-right:1px solid var(--line) !important;border-radius:0 !important}
+.stepper input, .stepper input:not([type="checkbox"]):not([type="radio"]){flex:1 !important;width:auto !important;min-width:0 !important;height:38px !important;text-align:center !important;border:0 !important;border-left:1px solid var(--line) !important;border-right:1px solid var(--line) !important;border-radius:0 !important;padding:0 6px !important}
 .stepper input:focus{box-shadow:none !important}
 
 /* Resumen de venta */
@@ -237,12 +241,12 @@ input:not([type="checkbox"]):not([type="radio"]):focus,select:focus{border-color
 .plan svg{display:block !important;width:100% !important;height:auto !important}
 .mk{cursor:pointer !important}
 .mk circle{stroke:#fff !important;stroke-width:1.5 !important}
-.mk text{font-family:Inter,sans-serif !important;font-size:9px !important;font-weight:600 !important;fill:#fff !important;text-anchor:middle !important;dominant-baseline:central !important}
+.mk text{font-family:var(--font-nunito),"Nunito Sans",Nunito,sans-serif !important;font-size:9px !important;font-weight:600 !important;fill:#fff !important;text-anchor:middle !important;dominant-baseline:central !important}
 .mk.free circle{fill:#4B7A50 !important}
 .mk.held circle{fill:#C8992E !important}
 .mk.sold circle{fill:#B24A34 !important}
 .mk.sel circle{stroke:#F3F0E8 !important;stroke-width:3 !important}
-.plan-label{font-family:Inter,sans-serif !important;font-size:8.5px !important;letter-spacing:.14em !important;fill:#F3F0E8 !important;opacity:.85 !important}
+.plan-label{font-family:var(--font-nunito),"Nunito Sans",Nunito,sans-serif !important;font-size:8.5px !important;letter-spacing:.14em !important;fill:#F3F0E8 !important;opacity:.85 !important}
 .detail .empty{padding:30px 20px !important;text-align:center !important;color:var(--ink-2) !important;font-size:13px !important}
 .detail .empty strong{display:block !important;color:var(--ink) !important;font-size:13.5px !important;margin-bottom:4px !important}
 
@@ -310,47 +314,79 @@ tr:hover .rowact{opacity:1 !important}
 .danger p{margin:0 0 12px !important;font-size:12.5px !important;color:#7A6535 !important;line-height:1.55 !important}
 .dialog footer{padding:14px 22px !important;border-top:1px solid var(--line-soft) !important;display:flex !important;justify-content:flex-end !important;gap:8px !important}
 
-.menu-toggle{display:none !important}
-
 @media (max-width:1080px){
   .hero,.form-grid,.map-shell,.compare{grid-template-columns:1fr !important}
   .summary{position:static !important}
 }
 @media (max-width:860px){
-  .app{grid-template-columns:1fr !important}
+  .app{grid-template-columns:1fr !important;width:100% !important;max-width:100vw !important;overflow-x:hidden !important}
   .rail{
-    position:sticky !important;top:0 !important;height:auto !important;
+    position:sticky !important;top:0 !important;height:auto !important;width:100% !important;
     flex-direction:column !important;align-items:stretch !important;
-    overflow:visible !important;z-index:40 !important;
-    box-shadow:0 4px 16px rgba(0,0,0,.15) !important;
+    overflow:visible !important;z-index:60 !important;
+    box-shadow:0 2px 12px rgba(0,0,0,.15) !important;
   }
   .brand{
-    display:flex !important;align-items:center !important;justify-content:space-between !important;
-    border-bottom:0 !important;border-right:0 !important;padding:12px 16px !important;
+    display:flex !important;align-items:center !important;justify-content:flex-start !important;gap:12px !important;
+    border-bottom:0 !important;border-right:0 !important;padding:10px 16px !important;width:100% !important;
   }
-  .brand .mark{margin-bottom:2px !important}
-  .brand p{display:none !important}
+  .brand .mark,.brand p{display:none !important}
   .menu-toggle{
-    display:inline-flex !important;align-items:center !important;gap:8px !important;
-    padding:8px 12px !important;border:1px solid rgba(255,255,255,.25) !important;
-    border-radius:var(--r-control) !important;background:rgba(0,0,0,.18) !important;
-    color:#fff !important;font-size:13px !important;font-weight:500 !important;
+    display:inline-flex !important;align-items:center !important;justify-content:center !important;
+    width:38px !important;height:38px !important;padding:0 !important;
+    border:1px solid rgba(255,255,255,.22) !important;
+    border-radius:var(--r-control) !important;background:rgba(0,0,0,.16) !important;
+    color:#fff !important;flex:none !important;
+    transition:background .15s ease,transform .15s ease !important;
   }
-  .menu-toggle svg{width:18px !important;height:18px !important;stroke:currentColor !important;stroke-width:2 !important;fill:none !important}
-  .nav,.rail-foot{display:none !important}
-  .rail.is-open .nav{
+  .menu-toggle:active{transform:scale(0.95) !important}
+  .menu-toggle svg{width:20px !important;height:20px !important;stroke:currentColor !important;stroke-width:2 !important;fill:none !important}
+  .mobile-backdrop{
+    display:block !important;position:fixed !important;inset:0 !important;
+    background:rgba(20,22,15,.48) !important;backdrop-filter:blur(2px) !important;
+    z-index:90 !important;opacity:0 !important;visibility:hidden !important;pointer-events:none !important;
+    transition:opacity .28s cubic-bezier(.22,1,.36,1),visibility .28s cubic-bezier(.22,1,.36,1) !important;
+  }
+  .rail.is-open .mobile-backdrop{
+    opacity:1 !important;visibility:visible !important;pointer-events:auto !important;
+  }
+  .rail-drawer{
+    position:fixed !important;top:0 !important;left:0 !important;bottom:0 !important;
+    width:280px !important;max-width:82vw !important;
+    background:var(--olive-700) !important;z-index:100 !important;
     display:flex !important;flex-direction:column !important;
-    padding:10px 14px 14px !important;border-top:1px solid rgba(255,255,255,.12) !important;
-    background:var(--olive-700) !important;
+    transform:translateX(-100%) !important;
+    transition:transform .3s cubic-bezier(.22,1,.36,1),box-shadow .3s ease !important;
+    overflow-y:auto !important;
   }
-  .rail.is-open .nav .group{display:block !important;padding:8px 10px 4px !important}
-  .rail.is-open .nav button{padding:11px 12px !important;font-size:14px !important}
-  .rail.is-open .rail-foot{
+  .rail.is-open .rail-drawer{
+    transform:translateX(0) !important;
+    box-shadow:14px 0 38px rgba(0,0,0,.38) !important;
+  }
+  .drawer-head{
+    display:flex !important;align-items:center !important;justify-content:space-between !important;
+    padding:16px 16px 14px !important;border-bottom:1px solid rgba(255,255,255,.12) !important;
+  }
+  .drawer-head .drawer-title{
+    font-family:Fraunces,Georgia,serif !important;font-size:18px !important;font-weight:500 !important;color:#fff !important;
+  }
+  .drawer-head .drawer-close{
+    display:inline-flex !important;align-items:center !important;justify-content:center !important;
+    width:34px !important;height:34px !important;border-radius:var(--r-control) !important;
+    border:1px solid rgba(255,255,255,.2) !important;background:rgba(0,0,0,.15) !important;color:#fff !important;
+  }
+  .nav{
+    display:flex !important;flex-direction:column !important;
+    padding:10px 12px 14px !important;background:var(--olive-700) !important;
+  }
+  .nav .group{display:block !important;padding:8px 10px 4px !important}
+  .nav button{padding:11px 12px !important;font-size:14px !important}
+  .rail-foot{
     display:block !important;background:var(--olive-700) !important;
-    padding:12px 14px 16px !important;border-top:1px solid rgba(255,255,255,.12) !important;
+    padding:12px 14px 18px !important;border-top:1px solid rgba(255,255,255,.12) !important;margin-top:auto !important;
   }
-  .view,.topbar{padding-left:16px !important;padding-right:16px !important}
-  .topbar{position:static !important}
+  .view{padding:20px 16px 40px !important}
+  .topbar{position:static !important;margin:-20px -16px 20px !important;padding:16px !important}
   .row,.row-3,.split{grid-template-columns:1fr !important}
   .scrim{padding:12px !important}
 }
@@ -2331,6 +2367,17 @@ export default function QuickSellPage() {
         {/* ============ RAIL (LEFT SIDEBAR) ============ */}
         <aside className={`rail ${mobileMenuOpen ? 'is-open' : ''}`}>
           <div className="brand">
+            <button
+              type="button"
+              className="menu-toggle"
+              aria-expanded={mobileMenuOpen}
+              aria-label="Abrir menú de navegación"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <path d="M4 7h16M4 12h16M4 17h16" />
+              </svg>
+            </button>
             <div>
               <div className="mark">
                 <span>&#9752;</span><span>&#10047;</span><span>&#9752;</span>
@@ -2338,137 +2385,136 @@ export default function QuickSellPage() {
               <h1>Boho Sunday</h1>
               <p>Venta y gestión de tickets</p>
             </div>
-            <button
-              type="button"
-              className="menu-toggle"
-              aria-expanded={mobileMenuOpen}
-              aria-label="Abrir o cerrar menú de navegación"
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
-            >
-              {mobileMenuOpen ? (
-                <>
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                    <path d="M18 6 6 18M6 6l12 12" />
-                  </svg>
-                  Cerrar
-                </>
-              ) : (
-                <>
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                    <path d="M4 7h16M4 12h16M4 17h16" />
-                  </svg>
-                  Menú
-                </>
-              )}
-            </button>
           </div>
 
-          <nav className="nav">
-            <div className="group">Operación</div>
-            <button
-              type="button"
-              data-view="resumen"
-              aria-current={activeView === 'resumen' ? 'page' : undefined}
-              onClick={() => { setActiveView('resumen'); setMobileMenuOpen(false); }}
-            >
-              <svg className="ic" viewBox="0 0 24 24"><path d="M3 13h6V3H3zM15 21h6V11h-6zM3 21h6v-4H3zM15 7h6V3h-6z"/></svg>
-              Resumen
-            </button>
+          <div
+            className="mobile-backdrop"
+            aria-hidden="true"
+            onClick={() => setMobileMenuOpen(false)}
+          />
 
-            <button
-              type="button"
-              data-view="venta"
-              aria-current={activeView === 'venta' ? 'page' : undefined}
-              onClick={() => { setActiveView('venta'); setMobileMenuOpen(false); }}
-            >
-              <svg className="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-              Registrar venta
-            </button>
-
-            <button
-              type="button"
-              data-view="mapa"
-              aria-current={activeView === 'mapa' ? 'page' : undefined}
-              onClick={() => { setActiveView('mapa'); setMobileMenuOpen(false); }}
-            >
-              <svg className="ic" viewBox="0 0 24 24"><path d="M9 3 3 6v15l6-3 6 3 6-3V3l-6 3zM9 3v15M15 6v15"/></svg>
-              Mapa de mesas
-            </button>
-
-            <button
-              type="button"
-              data-view="compras"
-              aria-current={activeView === 'compras' ? 'page' : undefined}
-              onClick={() => { setActiveView('compras'); setMobileMenuOpen(false); }}
-            >
-              <svg className="ic" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-              Compras <span className="count">{purchasedTotal > 0 ? purchasedTotal : ''}</span>
-            </button>
-
-            <button
-              type="button"
-              data-view="abonos"
-              aria-current={activeView === 'abonos' ? 'page' : undefined}
-              onClick={() => { setActiveView('abonos'); setMobileMenuOpen(false); }}
-            >
-              <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M15 9.5c0-1.4-1.3-2.5-3-2.5s-3 1.1-3 2.5 1.3 2 3 2.5 3 1.1 3 2.5-1.3 2.5-3 2.5-3-1.1-3-2.5"/></svg>
-              Abonos y Saldos
-              {(abonoSalesList.filter((s) => !s.isFullyPaid).length + abonoLocksList.filter((l) => l.hasAbono).length) > 0 && (
-                <span className="count">
-                  {abonoSalesList.filter((s) => !s.isFullyPaid).length + abonoLocksList.filter((l) => l.hasAbono).length}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              data-view="preregistro"
-              aria-current={activeView === 'preregistro' ? 'page' : undefined}
-              onClick={() => { setActiveView('preregistro'); setMobileMenuOpen(false); }}
-            >
-              <svg className="ic" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg>
-              Pre-registros <span className="count">{preRegisterTotal > 0 ? preRegisterTotal : ''}</span>
-            </button>
-
-            <button
-              type="button"
-              data-view="etapas"
-              aria-current={activeView === 'etapas' ? 'page' : undefined}
-              onClick={() => { setActiveView('etapas'); setMobileMenuOpen(false); }}
-            >
-              <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-              Etapas y Precios
-            </button>
-
-            <button
-              type="button"
-              data-view="zonas"
-              aria-current={activeView === 'zonas' ? 'page' : undefined}
-              onClick={() => { setActiveView('zonas'); setMobileMenuOpen(false); }}
-            >
-              <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
-              Atributos de Zonas
-            </button>
-
-            <button
-              type="button"
-              data-view="usuarios"
-              aria-current={activeView === 'usuarios' ? 'page' : undefined}
-              onClick={() => { setActiveView('usuarios'); setMobileMenuOpen(false); }}
-            >
-              <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-              Usuarios y Accesos
-            </button>
-          </nav>
-
-          <div className="rail-foot">
-            <div className="edition-card">
-              <div className="lbl">Edición en venta</div>
-              <div className="name">{activeEdition?.name || 'Entre Soles'}</div>
-              <div className="live"><i className="dot"></i> Recibiendo ventas en la web</div>
-              <button type="button" onClick={() => { setShowEditionsModal(true); setMobileMenuOpen(false); }}>Cambiar edición</button>
+          <div className="rail-drawer">
+            <div className="drawer-head">
+              <span className="drawer-title">Boho Sunday</span>
+              <button
+                type="button"
+                className="drawer-close"
+                aria-label="Cerrar menú"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+              </button>
             </div>
-            <button type="button" className="signout" onClick={handleLogout}>Cerrar sesión</button>
+
+            <nav className="nav">
+              <div className="group">Operación</div>
+              <button
+                type="button"
+                data-view="resumen"
+                aria-current={activeView === 'resumen' ? 'page' : undefined}
+                onClick={() => { setActiveView('resumen'); setMobileMenuOpen(false); }}
+              >
+                <svg className="ic" viewBox="0 0 24 24"><path d="M3 13h6V3H3zM15 21h6V11h-6zM3 21h6v-4H3zM15 7h6V3h-6z"/></svg>
+                Resumen
+              </button>
+
+              <button
+                type="button"
+                data-view="venta"
+                aria-current={activeView === 'venta' ? 'page' : undefined}
+                onClick={() => { setActiveView('venta'); setMobileMenuOpen(false); }}
+              >
+                <svg className="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                Registrar venta
+              </button>
+
+              <button
+                type="button"
+                data-view="mapa"
+                aria-current={activeView === 'mapa' ? 'page' : undefined}
+                onClick={() => { setActiveView('mapa'); setMobileMenuOpen(false); }}
+              >
+                <svg className="ic" viewBox="0 0 24 24"><path d="M9 3 3 6v15l6-3 6 3 6-3V3l-6 3zM9 3v15M15 6v15"/></svg>
+                Mapa de mesas
+              </button>
+
+              <button
+                type="button"
+                data-view="compras"
+                aria-current={activeView === 'compras' ? 'page' : undefined}
+                onClick={() => { setActiveView('compras'); setMobileMenuOpen(false); }}
+              >
+                <svg className="ic" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+                Compras <span className="count">{purchasedTotal > 0 ? purchasedTotal : ''}</span>
+              </button>
+
+              <button
+                type="button"
+                data-view="abonos"
+                aria-current={activeView === 'abonos' ? 'page' : undefined}
+                onClick={() => { setActiveView('abonos'); setMobileMenuOpen(false); }}
+              >
+                <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M15 9.5c0-1.4-1.3-2.5-3-2.5s-3 1.1-3 2.5 1.3 2 3 2.5 3 1.1 3 2.5-1.3 2.5-3 2.5-3-1.1-3-2.5"/></svg>
+                Abonos y Saldos
+                {(abonoSalesList.filter((s) => !s.isFullyPaid).length + abonoLocksList.filter((l) => l.hasAbono).length) > 0 && (
+                  <span className="count">
+                    {abonoSalesList.filter((s) => !s.isFullyPaid).length + abonoLocksList.filter((l) => l.hasAbono).length}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                data-view="preregistro"
+                aria-current={activeView === 'preregistro' ? 'page' : undefined}
+                onClick={() => { setActiveView('preregistro'); setMobileMenuOpen(false); }}
+              >
+                <svg className="ic" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg>
+                Pre-registros <span className="count">{preRegisterTotal > 0 ? preRegisterTotal : ''}</span>
+              </button>
+
+              <button
+                type="button"
+                data-view="etapas"
+                aria-current={activeView === 'etapas' ? 'page' : undefined}
+                onClick={() => { setActiveView('etapas'); setMobileMenuOpen(false); }}
+              >
+                <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                Etapas y Precios
+              </button>
+
+              <button
+                type="button"
+                data-view="zonas"
+                aria-current={activeView === 'zonas' ? 'page' : undefined}
+                onClick={() => { setActiveView('zonas'); setMobileMenuOpen(false); }}
+              >
+                <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
+                Atributos de Zonas
+              </button>
+
+              <button
+                type="button"
+                data-view="usuarios"
+                aria-current={activeView === 'usuarios' ? 'page' : undefined}
+                onClick={() => { setActiveView('usuarios'); setMobileMenuOpen(false); }}
+              >
+                <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                Usuarios y Accesos
+              </button>
+            </nav>
+
+            <div className="rail-foot">
+              <div className="edition-card">
+                <div className="lbl">Edición en venta</div>
+                <div className="name">{activeEdition?.name || 'Entre Soles'}</div>
+                <div className="live">Recibiendo ventas en la web</div>
+                <button type="button" onClick={() => { setShowEditionsModal(true); setMobileMenuOpen(false); }}>Cambiar edición</button>
+              </div>
+              <button type="button" className="signout" onClick={handleLogout}>Cerrar sesión</button>
+            </div>
           </div>
         </aside>
 
@@ -2703,104 +2749,125 @@ export default function QuickSellPage() {
                     </div>
                   </div>
 
-                  {isIndividual && (
-                    <div className="field">
-                      <label htmlFor="cant">Cantidad</label>
-                      <div className="stepper">
-                        <button
-                          type="button"
-                          aria-label="Quitar una"
-                          onClick={() => setQuantity((prev) => Math.max(1, (Number(prev) || 1) - 1))}
-                        >
-                          &minus;
-                        </button>
-                        <input
-                          id="cant"
-                          value={quantity}
-                          inputMode="numeric"
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            if (val === '') setQuantity('');
-                            else {
-                              const parsed = parseInt(val, 10);
-                              setQuantity(isNaN(parsed) ? '' : parsed);
-                            }
-                            if (errors.quantity) setErrors((prev) => ({ ...prev, quantity: undefined }));
-                          }}
-                        />
-                        <button
-                          type="button"
-                          aria-label="Agregar una"
-                          onClick={() => setQuantity((prev) => (Number(prev) || 0) + 1)}
-                        >
-                          +
-                        </button>
-                      </div>
-                      {errors.quantity && <span className="help" style={{ color: 'var(--sold)' }}>{errors.quantity}</span>}
-                    </div>
-                  )}
-
-                  {/* Opción de Pago Completo vs Venta con Abono */}
-                  {!isGuestTicket && (
+                  {(isIndividual || !isGuestTicket) && (
                     <div
-                      style={{
-                        marginTop: '14px',
-                        padding: '14px 16px',
-                        borderRadius: 'var(--r-control)',
-                        background: saleIsAbono ? '#FAF0D8' : '#FAF8F5',
-                        border: saleIsAbono ? '1.5px solid #D9B45F' : '1px solid var(--line)',
-                      }}
+                      className={isIndividual && !isGuestTicket ? 'row' : ''}
+                      style={{ alignItems: 'start', marginTop: '4px' }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '13.5px', color: 'var(--ink)' }}>
-                          <input
-                            type="checkbox"
-                            checked={saleIsAbono}
-                            onChange={(e) => setSaleIsAbono(e.target.checked)}
-                            style={{ width: '16px', height: '16px', accentColor: 'var(--olive-700)', cursor: 'pointer' }}
-                          />
-                          <span>¿Esta venta se registra con ABONO (pago parcial)?</span>
-                        </label>
-                        <span className={`pill ${saleIsAbono ? 'pill-warn' : 'pill-ok'}`}>
-                          {saleIsAbono ? 'Modalidad: Abono / Pago Parcial' : 'Modalidad: Pago Completo (100%)'}
-                        </span>
-                      </div>
-
-                      {saleIsAbono && (() => {
-                        const cleanAbonoNum = Number(String(saleAbonoAmount).replace(/\D/g, '')) || 0;
-                        const remainingBal = Math.max(0, totalPrice - cleanAbonoNum);
-                        return (
-                          <div style={{ marginTop: '12px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
-                            <div className="field" style={{ margin: 0 }}>
-                              <label htmlFor="abono-val">Valor abonado por el cliente (COP)</label>
-                              <input
-                                id="abono-val"
-                                type="text"
-                                inputMode="numeric"
-                                placeholder="Ej: 3000000"
-                                value={saleAbonoAmount}
-                                onChange={(e) => setSaleAbonoAmount(e.target.value.replace(/[^\d]/g, ''))}
-                              />
-                              <span className="help">
-                                Abonado hoy: <b>${cleanAbonoNum.toLocaleString('es-CO')}</b> · Saldo pendiente: <b style={{ color: '#B07D1E' }}>${remainingBal.toLocaleString('es-CO')} COP</b>
-                              </span>
-                            </div>
-                            <div className="field" style={{ margin: 0 }}>
-                              <label htmlFor="abono-nota">Nota del abono (opcional)</label>
-                              <input
-                                id="abono-nota"
-                                type="text"
-                                placeholder="Ej: Abonó 50% por transferencia Bancolombia"
-                                value={saleAbonoNote}
-                                onChange={(e) => setSaleAbonoNote(e.target.value)}
-                              />
-                              <span className="help">Quedará en el listado de Ventas con Abono para editar después.</span>
-                            </div>
+                      {isIndividual && (
+                        <div className="field" style={{ marginBottom: 0 }}>
+                          <label htmlFor="cant">Cantidad</label>
+                          <div className="stepper">
+                            <button
+                              type="button"
+                              aria-label="Quitar una"
+                              onClick={() => setQuantity((prev) => Math.max(1, (Number(prev) || 1) - 1))}
+                            >
+                              &minus;
+                            </button>
+                            <input
+                              id="cant"
+                              value={quantity}
+                              inputMode="numeric"
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                if (val === '') setQuantity('');
+                                else {
+                                  const parsed = parseInt(val, 10);
+                                  setQuantity(isNaN(parsed) ? '' : parsed);
+                                }
+                                if (errors.quantity) setErrors((prev) => ({ ...prev, quantity: undefined }));
+                              }}
+                            />
+                            <button
+                              type="button"
+                              aria-label="Agregar una"
+                              onClick={() => setQuantity((prev) => (Number(prev) || 0) + 1)}
+                            >
+                              +
+                            </button>
                           </div>
-                        );
-                      })()}
+                          {errors.quantity && <span className="help" style={{ color: 'var(--sold)' }}>{errors.quantity}</span>}
+                        </div>
+                      )}
+
+                      {!isGuestTicket && (
+                        <div className="field" style={{ marginBottom: 0 }}>
+                          <label>Modalidad de pago</label>
+                          <div
+                            style={{
+                              minHeight: '38px',
+                              padding: '7px 12px',
+                              borderRadius: 'var(--r-control)',
+                              background: saleIsAbono ? '#FAF0D8' : '#FAF8F5',
+                              border: saleIsAbono ? '1.5px solid #D9B45F' : '1px solid var(--line)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              flexWrap: 'wrap',
+                              gap: '8px',
+                            }}
+                          >
+                            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '13px', color: 'var(--ink)', margin: 0 }}>
+                              <input
+                                type="checkbox"
+                                checked={saleIsAbono}
+                                onChange={(e) => setSaleIsAbono(e.target.checked)}
+                                style={{ width: '16px', height: '16px', accentColor: 'var(--olive-700)', cursor: 'pointer' }}
+                              />
+                              <span>¿Esta venta se registra con ABONO (pago parcial)?</span>
+                            </label>
+                            <span className={`pill ${saleIsAbono ? 'pill-warn' : 'pill-ok'}`}>
+                              {saleIsAbono ? 'Abono / Pago Parcial' : 'Pago Completo (100%)'}
+                            </span>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
+
+                  {!isGuestTicket && saleIsAbono && (() => {
+                    const cleanAbonoNum = Number(String(saleAbonoAmount).replace(/\D/g, '')) || 0;
+                    const remainingBal = Math.max(0, totalPrice - cleanAbonoNum);
+                    return (
+                      <div
+                        className="row"
+                        style={{
+                          marginTop: '12px',
+                          padding: '12px 14px',
+                          borderRadius: 'var(--r-control)',
+                          background: '#FAF0D8',
+                          border: '1px solid #D9B45F',
+                        }}
+                      >
+                        <div className="field" style={{ margin: 0 }}>
+                          <label htmlFor="abono-val">Valor abonado por el cliente (COP)</label>
+                          <input
+                            id="abono-val"
+                            type="text"
+                            inputMode="numeric"
+                            placeholder="Ej: 3000000"
+                            value={saleAbonoAmount}
+                            onChange={(e) => setSaleAbonoAmount(e.target.value.replace(/[^\d]/g, ''))}
+                          />
+                          <span className="help">
+                            Abonado hoy: <b>${cleanAbonoNum.toLocaleString('es-CO')}</b> · Saldo pendiente: <b style={{ color: '#B07D1E' }}>${remainingBal.toLocaleString('es-CO')} COP</b>
+                          </span>
+                        </div>
+                        <div className="field" style={{ margin: 0 }}>
+                          <label htmlFor="abono-nota">Nota del abono (opcional)</label>
+                          <input
+                            id="abono-nota"
+                            type="text"
+                            placeholder="Ej: Abonó 50% por transferencia Bancolombia"
+                            value={saleAbonoNote}
+                            onChange={(e) => setSaleAbonoNote(e.target.value)}
+                          />
+                          <span className="help">Quedará en el listado de Ventas con Abono para editar después.</span>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Comprador Fieldset */}
@@ -4488,14 +4555,9 @@ export default function QuickSellPage() {
                   Crea nuevos usuarios administradores para el panel web o personal de logística para la app de escaneo QR
                 </div>
               </div>
-              <div className="actions">
-                <button type="button" className="btn btn-ghost" onClick={fetchStaffUsers} disabled={staffLoading}>
-                  {staffLoading ? 'Actualizando...' : 'Actualizar usuarios'}
-                </button>
-              </div>
             </header>
 
-            <div className="form-grid">
+            <div style={{ maxWidth: '680px' }}>
               {/* Formulario Crear Nuevo Usuario */}
               <form onSubmit={handleCreateStaffUser} className="card">
                 <div className="fieldset">
@@ -4525,7 +4587,7 @@ export default function QuickSellPage() {
                     <input
                       id="st-name"
                       type="text"
-                      placeholder="Ej: Juan Martin"
+                      placeholder="Nombre y apellido"
                       value={newStaffName}
                       onChange={(e) => setNewStaffName(e.target.value)}
                     />
@@ -4537,7 +4599,7 @@ export default function QuickSellPage() {
                       <input
                         id="st-user"
                         type="text"
-                        placeholder="Ej: JuanM"
+                        placeholder="nombre.usuario"
                         value={newStaffUsername}
                         onChange={(e) => setNewStaffUsername(e.target.value)}
                       />
@@ -4547,8 +4609,9 @@ export default function QuickSellPage() {
                       <label htmlFor="st-pin">Contraseña</label>
                       <input
                         id="st-pin"
-                        type="text"
-                        placeholder="Ej: Boho2026*"
+                        type="password"
+                        autoComplete="new-password"
+                        placeholder="••••••••"
                         value={newStaffPin}
                         onChange={(e) => setNewStaffPin(e.target.value)}
                       />
@@ -4572,78 +4635,6 @@ export default function QuickSellPage() {
                   </button>
                 </div>
               </form>
-
-              {/* Lista de Usuarios Activos */}
-              <div className="card">
-                <div className="card-head">
-                  <div>
-                    <h3>Usuarios registrados ({staffUsersList.length})</h3>
-                    <p>Listado de cuentas con acceso al sistema Boho Sunday</p>
-                  </div>
-                </div>
-                <div style={{ overflowX: 'auto' }}>
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Nombre</th>
-                        <th>Usuario</th>
-                        <th>Rol</th>
-                        <th style={{ textAlign: 'center' }}>Acciones</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {staffLoading && staffUsersList.length === 0 ? (
-                        <tr>
-                          <td colSpan={4} style={{ textAlign: 'center', padding: '24px' }}>
-                            Cargando usuarios...
-                          </td>
-                        </tr>
-                      ) : staffUsersList.length === 0 ? (
-                        <tr>
-                          <td colSpan={4} style={{ textAlign: 'center', padding: '24px' }}>
-                            No hay usuarios registrados.
-                          </td>
-                        </tr>
-                      ) : (
-                        staffUsersList.map((u) => (
-                          <tr key={u.id}>
-                            <td>
-                              <b>{u.name}</b>
-                            </td>
-                            <td>
-                              <span className="ord" style={{ fontSize: '13px', fontWeight: 600 }}>{u.username}</span>
-                            </td>
-                            <td>
-                              <span className={`pill ${u.role === 'admin' ? 'pill-bronze' : 'pill-muted'}`}>
-                                {u.role === 'admin' ? '★ Administrador Panel' : 'Escáner QR'}
-                              </span>
-                            </td>
-                            <td style={{ textAlign: 'center' }}>
-                              <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
-                                <button
-                                  type="button"
-                                  className="rowact"
-                                  onClick={() => handleChangeStaffPassword(u)}
-                                >
-                                  Cambiar clave
-                                </button>
-                                <button
-                                  type="button"
-                                  className="rowact"
-                                  style={{ color: 'var(--sold)' }}
-                                  onClick={() => handleDeleteStaffUser(u)}
-                                >
-                                  Eliminar
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
             </div>
           </div>
         </div>

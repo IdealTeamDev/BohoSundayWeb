@@ -155,7 +155,7 @@ export const translations = {
       },
       early: {
         name: 'EARLY',
-        licor: 'Antes de las 2PM',
+        licor: 'Antes de las 4PM',
       },
       anytime: {
         name: 'ANYTIME',
@@ -361,7 +361,7 @@ export const translations = {
       },
       early: {
         name: 'EARLY',
-        licor: 'Before 2PM',
+        licor: 'Before 4PM',
       },
       anytime: {
         name: 'ANYTIME',

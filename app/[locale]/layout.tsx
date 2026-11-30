@@ -29,14 +29,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   if (locale === "en") {
     return {
-      title: "Afrobeat party in Medellín | Boho sunday",
+      title: "Celebrating music and mindful encounters 40 minutes from Medellín. | Boho sunday",
       description: "Enjoy Boho Sunday Colombiamoda Edition, an Afrobeat party in Sopetrán held at Casa Candela hotel. Book here.",
       keywords: ["Boho Sunday", "Colombia fashion", "Casa Candela", "Boho party", "Afrobeat party"]
     };
   }
 
   return {
-    title: "Fiesta afrobeat en Medellín | Boho sunday",
+    title: "Celebrating music and mindful encounters 40 minutes from Medellín. | Boho sunday",
     description: "Disfruta el Boho Sunday White Edition III una fiesta de afrobeats en Sopetrán que se realiza en el hotel Casa Candela. Reserva aquí.",
     keywords: ["Boho Sunday", "Colombia moda", "Casa Candela", "Fiesta boho"]
   };

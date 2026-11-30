@@ -46,9 +46,9 @@ const infoZones = [
     id: 'backstage',
     label: 'BACKSTAGE',
     left: '86.5%', top: '36%', width: '8%', height: '26%',
-    bg: '#74AFAE',
-    border: 'rgba(96,165,250,0.5)',
-    textColor: '#FFF8D5',
+    bg: '#C2B5A4',
+    border: '#C2B5A4',
+    textColor: '#FDFFFD',
     vertical: true,
   },
 ];
