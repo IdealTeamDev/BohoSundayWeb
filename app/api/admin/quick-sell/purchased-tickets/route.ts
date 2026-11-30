@@ -259,7 +259,7 @@ export async function PATCH(req: NextRequest) {
   }
 }
 
-// DELETE: Delete an order and restore table availability
+// DELETE: Delete a purchase/order and restore stock or table availability
 export async function DELETE(req: NextRequest) {
   try {
     const token = req.headers.get('x-admin-token');
@@ -279,41 +279,99 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: 'Se requiere orderId o ticketId' }, { status: 400 });
     }
 
-    let targetTicketId = ticketId;
+    let targetTicketId = ticketId || '';
+    let targetSessionToken = '';
+    let targetBuyerName = '';
+    let targetTicketName = '';
+    let targetQuantity = 1;
 
     if (orderId) {
-      const { data: purchase } = await supabase
-        .from('purchased_tickets')
-        .select('ticket_id, edition_slug')
-        .eq('order_id', orderId)
-        .maybeSingle();
+      const [{ data: purchase }, { data: orderRow }] = await Promise.all([
+        supabase
+          .from('purchased_tickets')
+          .select('ticket_id, ticket_name, ticket_number, buyer_name, total_accesos, edition_slug')
+          .eq('order_id', orderId)
+          .maybeSingle(),
+        supabase
+          .from('orders')
+          .select('ticket_id, session_token, quantity, buyer_info')
+          .eq('order_id', orderId)
+          .maybeSingle(),
+      ]);
 
       if (purchase) {
-        targetTicketId = purchase.ticket_id;
+        targetTicketId = purchase.ticket_id || targetTicketId;
+        targetBuyerName = purchase.buyer_name || '';
+        targetTicketName = purchase.ticket_number
+          ? `${purchase.ticket_name} #${purchase.ticket_number}`
+          : purchase.ticket_name || '';
+        targetQuantity = Number(purchase.total_accesos) || 1;
       }
-    }
+      if (orderRow) {
+        targetTicketId = targetTicketId || orderRow.ticket_id || '';
+        targetSessionToken = orderRow.session_token || '';
+        if (!targetBuyerName && orderRow.buyer_info) {
+          const bInfo =
+            typeof orderRow.buyer_info === 'string'
+              ? (() => {
+                  try {
+                    return JSON.parse(orderRow.buyer_info);
+                  } catch {
+                    return {};
+                  }
+                })()
+              : orderRow.buyer_info;
+          targetBuyerName = bInfo?.name || '';
+        }
+      }
 
-    // 1. Delete from purchased_tickets and orders
-    if (orderId) {
+      // 1. Delete from purchased_tickets and orders
       await supabase.from('purchased_tickets').delete().eq('order_id', orderId);
       await supabase.from('orders').delete().eq('order_id', orderId);
     }
 
+    const isIndividualTicket = ['early', 'anytime', 'general', 'invitado_anytime', 'invitado-anytime'].includes(
+      String(targetTicketId).toLowerCase()
+    );
+
     if (targetTicketId) {
-      // 2. Delete locks from ticket_locks
-      await supabase.from('ticket_locks').delete().or(`lock_key.eq.${targetTicketId},ticket_id.eq.${targetTicketId}`);
-      
-      // 3. Restore table availability in boleteria_mesas
-      await supabase.from('boleteria_mesas').update({ available: true }).eq('id', targetTicketId);
+      if (isIndividualTicket) {
+        // For individual tickets, stock is dynamically computed from purchased_tickets.
+        // Clean up only the specific sold lock for this order's session (never active web checkout locks).
+        if (targetSessionToken) {
+          await supabase
+            .from('ticket_locks')
+            .delete()
+            .eq('lock_key', `${targetTicketId}_${targetSessionToken}`);
+        } else {
+          await supabase
+            .from('ticket_locks')
+            .delete()
+            .eq('lock_key', `${targetTicketId}_admin-quick-sell`);
+        }
+      } else {
+        // 2. For tables/beds, release the table lock and restore availability in boleteria_mesas
+        await supabase
+          .from('ticket_locks')
+          .delete()
+          .or(`lock_key.eq.${targetTicketId},ticket_id.eq.${targetTicketId}`);
+
+        await supabase
+          .from('boleteria_mesas')
+          .update({ available: true })
+          .eq('id', targetTicketId);
+      }
     }
 
     return NextResponse.json({
       success: true,
-      message: `La orden/reserva ${orderId || targetTicketId} fue eliminada y la mesa/cama liberada exitosamente.`,
+      message: isIndividualTicket
+        ? `Compra ${orderId} (${targetBuyerName || 'Cliente'}) eliminada. Se restauró el stock de ${targetTicketName || targetTicketId} (+${targetQuantity}).`
+        : `Compra ${orderId || targetTicketId} (${targetBuyerName || 'Cliente'}) eliminada. La mesa/cama ${targetTicketName || targetTicketId} quedó disponible nuevamente.`,
     });
   } catch (error) {
     console.error('[Purchased Tickets API] DELETE Exception:', error);
-    return NextResponse.json({ error: 'Error interno del servidor al eliminar la orden' }, { status: 500 });
+    return NextResponse.json({ error: 'Error interno del servidor al eliminar la compra' }, { status: 500 });
   }
 }
 

@@ -2173,6 +2173,62 @@ export default function QuickSellPage() {
     }
   }
 
+  // Delete Purchase / Order and restore stock / table availability
+  async function handleDeletePurchase(item: {
+    orderId: string;
+    ticketId?: string;
+    ticketName?: string;
+    ticketNumber?: number;
+    buyerName?: string;
+  }) {
+    const ticketLabel = item.ticketNumber
+      ? `${item.ticketName || item.ticketId} #${item.ticketNumber}`
+      : item.ticketName || item.ticketId || 'Entrada';
+
+    const confirmed = window.confirm(
+      `¿Estás seguro de eliminar la compra ${item.orderId} de ${item.buyerName || 'este cliente'} (${ticketLabel})?\n\nEsta acción eliminará el registro de la venta, invalidará su código QR y restaurará automáticamente el stock o la disponibilidad de la mesa/boleta.`
+    );
+    if (!confirmed) return;
+
+    try {
+      const token = localStorage.getItem('admin_token') || '';
+      const params = new URLSearchParams({
+        orderId: item.orderId,
+        ...(item.ticketId ? { ticketId: item.ticketId } : {}),
+      });
+
+      const res = await fetch(`/api/admin/quick-sell/purchased-tickets?${params.toString()}`, {
+        method: 'DELETE',
+        headers: { 'x-admin-token': token },
+      });
+      const data = await res.json();
+
+      if (res.ok && data.success) {
+        alert(data.message || 'Compra eliminada y stock restaurado exitosamente.');
+        await Promise.all([
+          fetchPurchasedTickets(
+            purchasedPage,
+            selectedZone,
+            purchasedSearch,
+            purchasedLimit,
+            selectedEditionFilter,
+            purchasedTypeFilter === 'pending' ? 'all' : purchasedTypeFilter
+          ),
+          fetchPendingOrders(selectedEditionFilter, purchasedSearch, selectedZone),
+          fetchAbonosData(selectedEditionFilter),
+          fetchResumenData(),
+          fetchTicketsData(),
+          fetchPromotersData(selectedEditionFilter),
+        ]);
+      } else {
+        alert(data.error || 'No se pudo eliminar la compra.');
+      }
+    } catch (err) {
+      console.error('Error deleting purchase:', err);
+      alert('Error de red al eliminar la compra.');
+    }
+  }
+
   // Download PDF Report
   function downloadMetricsPDF() {
     try {
@@ -3649,6 +3705,23 @@ export default function QuickSellPage() {
                                     >
                                       Descargar QR
                                     </button>
+                                    <button
+                                      type="button"
+                                      className="rowact"
+                                      style={{ color: 'var(--sold)' }}
+                                      title="Eliminar orden y restaurar stock"
+                                      onClick={() =>
+                                        handleDeletePurchase({
+                                          orderId: ord.orderId,
+                                          ticketId: ord.ticketId,
+                                          ticketName: ord.ticketName,
+                                          ticketNumber: ord.ticketNumber,
+                                          buyerName: ord.buyerName,
+                                        })
+                                      }
+                                    >
+                                      Eliminar
+                                    </button>
                                   </div>
                                 </td>
                               </tr>
@@ -3797,6 +3870,15 @@ export default function QuickSellPage() {
                                 onClick={() => downloadQRImage(item.orderId, item.buyerName, item.ticketName)}
                               >
                                 Descargar QR
+                              </button>
+                              <button
+                                type="button"
+                                className="rowact"
+                                style={{ color: 'var(--sold)' }}
+                                title="Eliminar compra y restaurar stock"
+                                onClick={() => handleDeletePurchase(item)}
+                              >
+                                Eliminar
                               </button>
                             </div>
                           </td>
