@@ -37,9 +37,9 @@ const infoZones = [
     id: 'dj',
     label: 'DJ',
     left: '79.8%', top: '41%', width: '6.5%', height: '15%',
-    bg: '#231E1A',
-    border: 'rgba(139,92,246,0.45)',
-    textColor: '#F4EFE9',
+    bg: '#000000',
+    border: '#000000',
+    textColor: '#FDFFFD',
     vertical: true,
   },
   {

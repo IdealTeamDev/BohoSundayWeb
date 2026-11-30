@@ -12,7 +12,7 @@ export const zoneConfig = {
   backstage: {
     label: "Backstage",
     color: "#FDFFFD",
-    dotColor: "#74AFAE",
+    dotColor: "#C2B5A4",
     icon: "https://res.cloudinary.com/dow0dxajr/image/upload/v1795716599/icons_3_jhlpfp.png",
     iconActive: "https://res.cloudinary.com/dow0dxajr/image/upload/v1790006285/icon_uhu2iy.png",
     glowColor: "rgba(99,102,241,0.5)",
