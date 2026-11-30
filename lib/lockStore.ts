@@ -576,6 +576,45 @@ export async function getTicketStatus(ticketId: string, ticketsList?: Ticket[]):
 }
 
 /**
+ * Checks whether a table/bed is currently locked by an active web checkout customer
+ * (as opposed to an admin manual lock where session_token starts with 'admin').
+ */
+export async function isLockedByWebCustomer(ticketId: string): Promise<boolean> {
+  if (!ticketId) return false;
+  try {
+    const { data: lockRows } = await supabase
+      .from('ticket_locks')
+      .select('session_token, status, expires_at')
+      .eq('lock_key', ticketId)
+      .limit(1);
+
+    const lock = lockRows && lockRows.length > 0 ? lockRows[0] : null;
+    if (!lock || lock.status !== 'locked') return false;
+
+    const expiryTime = new Date(lock.expires_at).getTime();
+    if (expiryTime < Date.now()) {
+      await supabase
+        .from('ticket_locks')
+        .delete()
+        .eq('lock_key', ticketId)
+        .eq('status', 'locked');
+      return false;
+    }
+
+    // If session_token starts with 'admin' (e.g. 'admin_manual_...'), it was locked by Staff in the admin panel for a manual sale
+    const tokenStr = String(lock.session_token || '');
+    if (tokenStr.startsWith('admin')) {
+      return false;
+    }
+
+    return true;
+  } catch (err) {
+    console.error('[LockStore] Error in isLockedByWebCustomer:', err);
+    return false;
+  }
+}
+
+/**
  * Get remaining available stock (total stock - sold - locked) for active edition.
  */
 export async function getRemainingStock(ticketId: string, totalStock: number): Promise<number> {

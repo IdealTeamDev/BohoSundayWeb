@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createOrder, approveOrder } from '@/lib/orderStore';
 import { addEmailToQueue } from '@/lib/emailQueue';
 import { getDynamicTickets } from '@/lib/tickets';
-import { getTicketStatus, getRemainingStock, markAsSold } from '@/lib/lockStore';
+import { getTicketStatus, getRemainingStock, markAsSold, isLockedByWebCustomer } from '@/lib/lockStore';
 import { validateSession } from '@/lib/authStore';
 
 export async function POST(req: NextRequest) {
@@ -40,6 +40,7 @@ export async function POST(req: NextRequest) {
     }
 
     // 2. Si es una mesa/cama (no tiene stock definido), validar que no esté ya vendida NI bloqueada por un cliente pagando en la web
+    // (Si fue bloqueada por el mismo Admin/Staff desde el mapa con "Bloquear mesa (WPP)", sí se permite registrar la venta directa)
     if (ticket.stock === undefined && !isGuestRequest) {
       const status = await getTicketStatus(ticket.id, tickets);
       if (status === 'sold') {
@@ -48,9 +49,12 @@ export async function POST(req: NextRequest) {
         }, { status: 409 });
       }
       if (status === 'locked') {
-        return NextResponse.json({
-          error: 'Esta mesa/cama está bloqueada en este momento por un cliente que está pagando en la web. Espera a que finalice o expire su reserva para evitar una sobre-venta.'
-        }, { status: 409 });
+        const lockedByWeb = await isLockedByWebCustomer(ticket.id);
+        if (lockedByWeb) {
+          return NextResponse.json({
+            error: 'Esta mesa/cama está bloqueada en este momento por un cliente que está pagando en la web. Espera a que finalice o expire su reserva para evitar una sobre-venta.'
+          }, { status: 409 });
+        }
       }
     } else if (!isGuestRequest) {
       // 3. Si es boleto individual normal, validar stock restante (descontando vendidas + bloqueadas activas)
