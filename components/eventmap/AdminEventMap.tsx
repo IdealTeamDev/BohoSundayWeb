@@ -285,7 +285,7 @@ export default function AdminEventMap({ onSelectTicketForSale, onRefreshStats, o
             </span>
             <span className="px-3 py-1.5 rounded-full bg-[#F59E0B]/20 text-[#FCD34D] font-bold border border-[#F59E0B]/40 flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-[#F59E0B]"></span>
-              🔒 Bloqueadas: {lockedBeds}
+              Bloqueadas: {lockedBeds}
             </span>
             <span className="px-3 py-1.5 rounded-full bg-red-500/20 text-red-200 font-bold border border-red-500/40 flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-[#EF4444]"></span>
@@ -546,7 +546,7 @@ export default function AdminEventMap({ onSelectTicketForSale, onRefreshStats, o
                       <b>
                         {lockInfo?.hasAbono ? (
                           <span className="px-2 py-0.5 rounded-full text-[11px] bg-[#E7F0E6] text-[#4B7A50] font-semibold">
-                            💰 Abonado: ${(lockInfo.abonoAmount || 0).toLocaleString('es-CO')}
+                            Abonado: ${(lockInfo.abonoAmount || 0).toLocaleString('es-CO')}
                           </span>
                         ) : (
                           <span className="px-2 py-0.5 rounded-full text-[11px] bg-[#F3F0E8] text-[#6A695C]">
@@ -636,7 +636,7 @@ export default function AdminEventMap({ onSelectTicketForSale, onRefreshStats, o
                         }}
                         className="w-full mt-2 py-2 border border-[#D9B45F] bg-[#FAF0D8]/60 text-[#6E5623] rounded-lg text-xs font-semibold hover:bg-[#FAF0D8] transition-colors cursor-pointer"
                       >
-                        {lockInfo?.hasAbono ? '✏️ Editar valor abonado del bloqueo' : '💰 Agregar abono a este bloqueo'}
+                        {lockInfo?.hasAbono ? 'Editar valor abonado del bloqueo' : 'Agregar abono a este bloqueo'}
                       </button>
                     )}
 
@@ -698,7 +698,7 @@ export default function AdminEventMap({ onSelectTicketForSale, onRefreshStats, o
                           onChange={(e) => setLockHasAbono(e.target.checked)}
                           className="w-4 h-4 accent-[#5A6046] cursor-pointer"
                         />
-                        <span>💰 ¿Esta mesa tiene abono para el bloqueo?</span>
+                        <span>¿Esta mesa tiene abono para el bloqueo?</span>
                       </label>
 
                       {lockHasAbono && (
@@ -742,7 +742,7 @@ export default function AdminEventMap({ onSelectTicketForSale, onRefreshStats, o
                       {actionLoading
                         ? 'Bloqueando...'
                         : lockHasAbono
-                        ? '🔒 Bloquear mesa con Abono (WPP)'
+                        ? 'Bloquear mesa con Abono (WPP)'
                         : 'Bloquear mesa (WPP)'}
                     </button>
                   </div>

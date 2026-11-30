@@ -198,13 +198,16 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .field:last-child{margin-bottom:0 !important}
 label{font-size:12.5px !important;font-weight:500 !important;color:var(--ink) !important}
 label em{font-style:normal !important;color:var(--ink-3) !important;font-weight:400 !important}
-input,select{
+input:not([type="checkbox"]):not([type="radio"]),select{
   width:100% !important;padding:9px 11px !important;font:inherit !important;font-size:13.5px !important;
   border:1px solid var(--line) !important;border-radius:var(--r-control) !important;background:#fff !important;color:var(--ink) !important;
   transition:border-color .12s ease,box-shadow .12s ease !important;
 }
+input[type="checkbox"],input[type="radio"]{
+  width:16px !important;height:16px !important;padding:0 !important;margin:0 !important;flex:none !important;cursor:pointer !important;
+}
 input::placeholder{color:var(--ink-3) !important}
-input:focus,select:focus{border-color:var(--olive-500) !important;box-shadow:0 0 0 3px rgba(124,130,101,.15) !important;outline:none !important}
+input:not([type="checkbox"]):not([type="radio"]):focus,select:focus{border-color:var(--olive-500) !important;box-shadow:0 0 0 3px rgba(124,130,101,.15) !important;outline:none !important}
 .help{font-size:11.5px !important;color:var(--ink-3) !important}
 .seg{display:inline-flex !important;border:1px solid var(--line) !important;border-radius:var(--r-control) !important;overflow:hidden !important}
 .seg button{padding:8px 16px !important;font-size:13px !important;color:var(--ink-2) !important}
@@ -263,7 +266,26 @@ tbody tr:hover{background:#FBFAF6 !important}
 .who span{font-size:12px !important;color:var(--ink-3) !important}
 .ord{font-size:11.5px !important;color:var(--ink-3) !important;font-variant-numeric:tabular-nums !important}
 .amt{text-align:right !important;font-family:Fraunces,Georgia,serif !important;font-variant-numeric:tabular-nums !important;font-size:13.5px !important}
-.rowact{opacity:1 !important;transition:opacity .12s ease !important;font-size:12.5px !important;color:var(--bronze) !important;font-weight:500 !important}
+.rowact{
+  opacity:1 !important;
+  display:inline-flex !important;
+  align-items:center !important;
+  justify-content:center !important;
+  padding:6px 11px !important;
+  border:1px solid var(--line) !important;
+  border-radius:var(--r-control) !important;
+  background:#FAF8F5 !important;
+  font-size:12px !important;
+  color:var(--ink) !important;
+  font-weight:500 !important;
+  white-space:nowrap !important;
+  transition:background .12s ease, border-color .12s ease, color .12s ease !important;
+}
+.rowact:hover{
+  background:var(--bronze-soft) !important;
+  border-color:var(--bronze) !important;
+  color:var(--bronze) !important;
+}
 tr:hover .rowact{opacity:1 !important}
 .tfoot{display:flex !important;align-items:center !important;padding:14px 20px !important;font-size:12.5px !important;color:var(--ink-2) !important}
 .pager{margin-left:auto !important;display:flex !important;gap:4px !important}
@@ -288,17 +310,47 @@ tr:hover .rowact{opacity:1 !important}
 .danger p{margin:0 0 12px !important;font-size:12.5px !important;color:#7A6535 !important;line-height:1.55 !important}
 .dialog footer{padding:14px 22px !important;border-top:1px solid var(--line-soft) !important;display:flex !important;justify-content:flex-end !important;gap:8px !important}
 
+.menu-toggle{display:none !important}
+
 @media (max-width:1080px){
   .hero,.form-grid,.map-shell,.compare{grid-template-columns:1fr !important}
   .summary{position:static !important}
 }
 @media (max-width:860px){
   .app{grid-template-columns:1fr !important}
-  .rail{position:static !important;height:auto !important;flex-direction:row !important;align-items:center !important;overflow-x:auto !important}
-  .rail-foot,.brand p,.nav .group{display:none !important}
-  .nav{flex-direction:row !important;padding:10px !important}
-  .brand{border-bottom:0 !important;border-right:1px solid rgba(255,255,255,.1) !important;padding:14px 16px !important}
+  .rail{
+    position:sticky !important;top:0 !important;height:auto !important;
+    flex-direction:column !important;align-items:stretch !important;
+    overflow:visible !important;z-index:40 !important;
+    box-shadow:0 4px 16px rgba(0,0,0,.15) !important;
+  }
+  .brand{
+    display:flex !important;align-items:center !important;justify-content:space-between !important;
+    border-bottom:0 !important;border-right:0 !important;padding:12px 16px !important;
+  }
+  .brand .mark{margin-bottom:2px !important}
+  .brand p{display:none !important}
+  .menu-toggle{
+    display:inline-flex !important;align-items:center !important;gap:8px !important;
+    padding:8px 12px !important;border:1px solid rgba(255,255,255,.25) !important;
+    border-radius:var(--r-control) !important;background:rgba(0,0,0,.18) !important;
+    color:#fff !important;font-size:13px !important;font-weight:500 !important;
+  }
+  .menu-toggle svg{width:18px !important;height:18px !important;stroke:currentColor !important;stroke-width:2 !important;fill:none !important}
+  .nav,.rail-foot{display:none !important}
+  .rail.is-open .nav{
+    display:flex !important;flex-direction:column !important;
+    padding:10px 14px 14px !important;border-top:1px solid rgba(255,255,255,.12) !important;
+    background:var(--olive-700) !important;
+  }
+  .rail.is-open .nav .group{display:block !important;padding:8px 10px 4px !important}
+  .rail.is-open .nav button{padding:11px 12px !important;font-size:14px !important}
+  .rail.is-open .rail-foot{
+    display:block !important;background:var(--olive-700) !important;
+    padding:12px 14px 16px !important;border-top:1px solid rgba(255,255,255,.12) !important;
+  }
   .view,.topbar{padding-left:16px !important;padding-right:16px !important}
+  .topbar{position:static !important}
   .row,.row-3,.split{grid-template-columns:1fr !important}
   .scrim{padding:12px !important}
 }
@@ -312,6 +364,7 @@ export default function QuickSellPage() {
 
   // Navigation View State: 'resumen' | 'venta' | 'mapa' | 'compras' | 'abonos' | 'preregistro' | 'etapas' | 'zonas' | 'usuarios'
   const [activeView, setActiveView] = useState<'resumen' | 'venta' | 'mapa' | 'compras' | 'abonos' | 'preregistro' | 'etapas' | 'zonas' | 'usuarios'>('resumen');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
 
   // Authentication State
   const [checkingAuth, setCheckingAuth] = useState<boolean>(true);
@@ -2276,13 +2329,38 @@ export default function QuickSellPage() {
       <div className="app">
         
         {/* ============ RAIL (LEFT SIDEBAR) ============ */}
-        <aside className="rail">
+        <aside className={`rail ${mobileMenuOpen ? 'is-open' : ''}`}>
           <div className="brand">
-            <div className="mark">
-              <span>&#9752;</span><span>&#10047;</span><span>&#9752;</span>
+            <div>
+              <div className="mark">
+                <span>&#9752;</span><span>&#10047;</span><span>&#9752;</span>
+              </div>
+              <h1>Boho Sunday</h1>
+              <p>Venta y gestión de tickets</p>
             </div>
-            <h1>Boho Sunday</h1>
-            <p>Venta y gestión de tickets</p>
+            <button
+              type="button"
+              className="menu-toggle"
+              aria-expanded={mobileMenuOpen}
+              aria-label="Abrir o cerrar menú de navegación"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+            >
+              {mobileMenuOpen ? (
+                <>
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                    <path d="M18 6 6 18M6 6l12 12" />
+                  </svg>
+                  Cerrar
+                </>
+              ) : (
+                <>
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                    <path d="M4 7h16M4 12h16M4 17h16" />
+                  </svg>
+                  Menú
+                </>
+              )}
+            </button>
           </div>
 
           <nav className="nav">
@@ -2291,7 +2369,7 @@ export default function QuickSellPage() {
               type="button"
               data-view="resumen"
               aria-current={activeView === 'resumen' ? 'page' : undefined}
-              onClick={() => setActiveView('resumen')}
+              onClick={() => { setActiveView('resumen'); setMobileMenuOpen(false); }}
             >
               <svg className="ic" viewBox="0 0 24 24"><path d="M3 13h6V3H3zM15 21h6V11h-6zM3 21h6v-4H3zM15 7h6V3h-6z"/></svg>
               Resumen
@@ -2301,7 +2379,7 @@ export default function QuickSellPage() {
               type="button"
               data-view="venta"
               aria-current={activeView === 'venta' ? 'page' : undefined}
-              onClick={() => setActiveView('venta')}
+              onClick={() => { setActiveView('venta'); setMobileMenuOpen(false); }}
             >
               <svg className="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
               Registrar venta
@@ -2311,7 +2389,7 @@ export default function QuickSellPage() {
               type="button"
               data-view="mapa"
               aria-current={activeView === 'mapa' ? 'page' : undefined}
-              onClick={() => setActiveView('mapa')}
+              onClick={() => { setActiveView('mapa'); setMobileMenuOpen(false); }}
             >
               <svg className="ic" viewBox="0 0 24 24"><path d="M9 3 3 6v15l6-3 6 3 6-3V3l-6 3zM9 3v15M15 6v15"/></svg>
               Mapa de mesas
@@ -2321,7 +2399,7 @@ export default function QuickSellPage() {
               type="button"
               data-view="compras"
               aria-current={activeView === 'compras' ? 'page' : undefined}
-              onClick={() => setActiveView('compras')}
+              onClick={() => { setActiveView('compras'); setMobileMenuOpen(false); }}
             >
               <svg className="ic" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
               Compras <span className="count">{purchasedTotal > 0 ? purchasedTotal : ''}</span>
@@ -2331,7 +2409,7 @@ export default function QuickSellPage() {
               type="button"
               data-view="abonos"
               aria-current={activeView === 'abonos' ? 'page' : undefined}
-              onClick={() => setActiveView('abonos')}
+              onClick={() => { setActiveView('abonos'); setMobileMenuOpen(false); }}
             >
               <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M15 9.5c0-1.4-1.3-2.5-3-2.5s-3 1.1-3 2.5 1.3 2 3 2.5 3 1.1 3 2.5-1.3 2.5-3 2.5-3-1.1-3-2.5"/></svg>
               Abonos y Saldos
@@ -2346,7 +2424,7 @@ export default function QuickSellPage() {
               type="button"
               data-view="preregistro"
               aria-current={activeView === 'preregistro' ? 'page' : undefined}
-              onClick={() => setActiveView('preregistro')}
+              onClick={() => { setActiveView('preregistro'); setMobileMenuOpen(false); }}
             >
               <svg className="ic" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg>
               Pre-registros <span className="count">{preRegisterTotal > 0 ? preRegisterTotal : ''}</span>
@@ -2356,7 +2434,7 @@ export default function QuickSellPage() {
               type="button"
               data-view="etapas"
               aria-current={activeView === 'etapas' ? 'page' : undefined}
-              onClick={() => setActiveView('etapas')}
+              onClick={() => { setActiveView('etapas'); setMobileMenuOpen(false); }}
             >
               <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
               Etapas y Precios
@@ -2366,7 +2444,7 @@ export default function QuickSellPage() {
               type="button"
               data-view="zonas"
               aria-current={activeView === 'zonas' ? 'page' : undefined}
-              onClick={() => setActiveView('zonas')}
+              onClick={() => { setActiveView('zonas'); setMobileMenuOpen(false); }}
             >
               <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
               Atributos de Zonas
@@ -2376,7 +2454,7 @@ export default function QuickSellPage() {
               type="button"
               data-view="usuarios"
               aria-current={activeView === 'usuarios' ? 'page' : undefined}
-              onClick={() => setActiveView('usuarios')}
+              onClick={() => { setActiveView('usuarios'); setMobileMenuOpen(false); }}
             >
               <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
               Usuarios y Accesos
@@ -2388,7 +2466,7 @@ export default function QuickSellPage() {
               <div className="lbl">Edición en venta</div>
               <div className="name">{activeEdition?.name || 'Entre Soles'}</div>
               <div className="live"><i className="dot"></i> Recibiendo ventas en la web</div>
-              <button type="button" onClick={() => setShowEditionsModal(true)}>Cambiar edición</button>
+              <button type="button" onClick={() => { setShowEditionsModal(true); setMobileMenuOpen(false); }}>Cambiar edición</button>
             </div>
             <button type="button" className="signout" onClick={handleLogout}>Cerrar sesión</button>
           </div>
@@ -2421,11 +2499,6 @@ export default function QuickSellPage() {
                     <div className="big">
                       ${resumenStats.totalRevenue.toLocaleString('es-CO')}<span className="cur">COP</span>
                     </div>
-                    {comparePercentage > 0 && (
-                      <div className="trend">
-                        <b>{comparePercentage}%</b> de lo recaudado por Colombiamoda a esta altura
-                      </div>
-                    )}
                   </div>
                   <div className="split">
                     <div>
@@ -2446,7 +2519,7 @@ export default function QuickSellPage() {
                   <div style={{ marginTop: '16px', paddingTop: '14px', borderTop: '1px solid var(--line-soft)' }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
                       <span style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 700, color: 'var(--olive-700)' }}>
-                        🎟️ Boletas de Invitados (Cortesía)
+                        Boletas de Invitados (Cortesía)
                       </span>
                       <span className="pill pill-bronze" style={{ fontSize: '11px', padding: '2px 8px' }}>Sin costo / Regaladas</span>
                     </div>
@@ -2686,7 +2759,7 @@ export default function QuickSellPage() {
                             onChange={(e) => setSaleIsAbono(e.target.checked)}
                             style={{ width: '16px', height: '16px', accentColor: 'var(--olive-700)', cursor: 'pointer' }}
                           />
-                          <span>💰 ¿Esta venta se registra con ABONO (pago parcial)?</span>
+                          <span>¿Esta venta se registra con ABONO (pago parcial)?</span>
                         </label>
                         <span className={`pill ${saleIsAbono ? 'pill-warn' : 'pill-ok'}`}>
                           {saleIsAbono ? 'Modalidad: Abono / Pago Parcial' : 'Modalidad: Pago Completo (100%)'}
@@ -2880,8 +2953,7 @@ export default function QuickSellPage() {
 
                 {/* Quick Search Buyer & Resend / Download QR */}
                 <div className="fieldset" style={{ background: '#FAF8F5' }}>
-                  <h4>Buscar un comprador existente</h4>
-                  <p className="hint">Encuentra a alguien por nombre o correo para reenviarle o descargar sus entradas.</p>
+                  <h4 style={{ marginBottom: '12px' }}>Buscar un comprador existente</h4>
                   
                   <div className="search" style={{ maxWidth: 'none' }}>
                     <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -2986,9 +3058,9 @@ export default function QuickSellPage() {
                     {loadingSale
                       ? 'Procesando...'
                       : isGuestTicket
-                      ? '⭐ Registrar Invitado y Generar QR'
+                      ? 'Registrar Invitado y Generar QR'
                       : saleIsAbono
-                      ? '💰 Confirmar Venta con Abono y Generar QR'
+                      ? 'Confirmar Venta con Abono y Generar QR'
                       : 'Confirmar Venta y Generar QR'}
                   </button>
                 </div>
@@ -3033,7 +3105,7 @@ export default function QuickSellPage() {
                   
                   <div className="note">
                     {isGuestTicket ? (
-                      `⭐ Boleta de cortesía para invitados del evento. No afecta las métricas de ingresos comerciales y se contabiliza en el apartado de invitados y aforo.`
+                      `Boleta de cortesía para invitados del evento. No afecta las métricas de ingresos comerciales y se contabiliza en el apartado de invitados y aforo.`
                     ) : selectedTicket?.stock !== undefined ? (
                       `Quedan ${(selectedTicket as any).remaining ?? selectedTicket.stock} boletas disponibles. Al confirmar se descuenta del inventario.`
                     ) : (
@@ -3054,7 +3126,7 @@ export default function QuickSellPage() {
               </div>
               <div className="actions">
                 <button type="button" className="btn btn-ghost" onClick={() => setActiveView('abonos')}>
-                  💰 Ver Abonos y Saldos
+                  Ver Abonos y Saldos
                 </button>
                 <button type="button" className="btn btn-ghost" onClick={() => fetchResumenData()}>Actualizar mapa</button>
               </div>
@@ -3104,7 +3176,7 @@ export default function QuickSellPage() {
                   className="btn btn-ghost"
                   onClick={() => setActiveView('abonos')}
                 >
-                  💰 Ir a Listado de Abonos
+                  Ir a Listado de Abonos
                 </button>
                 <button
                   type="button"
@@ -3113,7 +3185,7 @@ export default function QuickSellPage() {
                   onClick={handleSyncAllWompiOrders}
                   title="Consultar directamente en Wompi todas las órdenes pendientes recientes"
                 >
-                  {syncingAllWompi ? 'Sincronizando con Wompi...' : '🔄 Sincronizar Pagos Wompi'}
+                  {syncingAllWompi ? 'Sincronizando con Wompi...' : 'Sincronizar Pagos Wompi'}
                 </button>
                 <button type="button" className="btn btn-ghost" onClick={downloadMetricsPDF}>Exportar PDF</button>
               </div>
@@ -3201,9 +3273,9 @@ export default function QuickSellPage() {
                 >
                   <option value="all">Todas las entradas (Aprobadas)</option>
                   <option value="paid">Solo compras pagadas</option>
-                  <option value="abonos">💰 Ventas con Abono</option>
+                  <option value="abonos">Ventas con Abono</option>
                   <option value="guests">Solo invitados (Cortesía)</option>
-                  <option value="pending">⏳ Órdenes pendientes ({pendingOrdersList.length})</option>
+                  <option value="pending">Órdenes pendientes ({pendingOrdersList.length})</option>
                 </select>
 
                 {/* Limit Selector */}
@@ -3293,7 +3365,7 @@ export default function QuickSellPage() {
                                   </span>
                                 </td>
                                 <td>
-                                  <span className="pill pill-warn">⏳ Pendiente</span>
+                                  <span className="pill pill-warn">Pendiente</span>
                                 </td>
                                 <td className="amt">
                                   ${Number(ord.totalPrice || 0).toLocaleString('es-CO')}
@@ -3303,12 +3375,12 @@ export default function QuickSellPage() {
                                     <button
                                       type="button"
                                       className="btn btn-primary"
-                                      style={{ padding: '5px 10px', fontSize: '12px' }}
+                                      style={{ padding: '6px 11px', fontSize: '12px' }}
                                       disabled={isWorking}
                                       onClick={() => handleForceApproveOrder(ord.orderId, ord.buyerName)}
                                       title="Aprobar compra (manual o pasarela), registrar en sistema de guardias y enviar QR al correo"
                                     >
-                                      {isWorking ? 'Procesando...' : '✅ Aprobar y Enviar QR'}
+                                      {isWorking ? 'Procesando...' : 'Aprobar y Enviar QR'}
                                     </button>
                                     {ord.paymentMethod === 'wompi' && (
                                       <button
@@ -3414,12 +3486,12 @@ export default function QuickSellPage() {
                               )}
                               {item.isAbono && !item.isFullyPaid && (
                                 <span className="pill pill-warn" style={{ background: '#FAF0D8', color: '#8A5A00', fontWeight: 600 }}>
-                                  💰 Con Abono (Falta saldo)
+                                  Con Abono (Falta saldo)
                                 </span>
                               )}
                               {item.isAbono && item.isFullyPaid && (
                                 <span className="pill pill-ok">
-                                  ✅ Abono liquidado 100%
+                                  Abono liquidado 100%
                                 </span>
                               )}
                             </div>
@@ -3459,7 +3531,7 @@ export default function QuickSellPage() {
                                   title="Editar abono o marcar que fue pagada con abono / liquidar saldo"
                                   onClick={() => openEditAbonoModal(item)}
                                 >
-                                  {item.isAbono ? '✏️ Editar Abono' : '💰 Pasar a Abono'}
+                                  {item.isAbono ? 'Editar Abono' : 'Pasar a Abono'}
                                 </button>
                               )}
                               <button
@@ -4248,9 +4320,9 @@ export default function QuickSellPage() {
                             </td>
                             <td>
                               {item.isFullyPaid ? (
-                                <span className="pill pill-ok">✅ Pagado 100%</span>
+                                <span className="pill pill-ok">Pagado 100%</span>
                               ) : (
-                                <span className="pill pill-warn">⏳ Debe saldo</span>
+                                <span className="pill pill-warn">Debe saldo</span>
                               )}
                             </td>
                             <td style={{ textAlign: 'center' }}>
@@ -4258,10 +4330,10 @@ export default function QuickSellPage() {
                                 <button
                                   type="button"
                                   className="btn btn-primary"
-                                  style={{ padding: '5px 10px', fontSize: '12px' }}
+                                  style={{ padding: '6px 11px', fontSize: '12px' }}
                                   onClick={() => openEditAbonoModal(item)}
                                 >
-                                  ✏️ Editar / Sumar Abono
+                                  Editar / Sumar Abono
                                 </button>
                                 {!item.isFullyPaid && (
                                   <button
@@ -4270,7 +4342,7 @@ export default function QuickSellPage() {
                                     style={{ borderColor: 'var(--ok)', color: 'var(--ok)', fontWeight: 600 }}
                                     onClick={() => handleQuickLiquidateAbono(item)}
                                   >
-                                    ✅ Liquidar 100%
+                                    Liquidar 100%
                                   </button>
                                 )}
                               </div>
@@ -4356,9 +4428,9 @@ export default function QuickSellPage() {
                             </td>
                             <td>
                               {lk.hasAbono ? (
-                                <span className="pill pill-warn">🔒 Bloqueada con Abono</span>
+                                <span className="pill pill-warn">Bloqueada con Abono</span>
                               ) : (
-                                <span className="pill pill-muted">🔒 Bloqueada sin Abono</span>
+                                <span className="pill pill-muted">Bloqueada sin Abono</span>
                               )}
                             </td>
                             <td style={{ textAlign: 'center' }}>
@@ -4373,12 +4445,12 @@ export default function QuickSellPage() {
                                     setEditLockClientName(lk.clientName || '');
                                   }}
                                 >
-                                  {lk.hasAbono ? '✏️ Editar Abono' : '💰 Agregar Abono'}
+                                  {lk.hasAbono ? 'Editar Abono' : 'Agregar Abono'}
                                 </button>
                                 <button
                                   type="button"
                                   className="btn btn-primary"
-                                  style={{ padding: '5px 10px', fontSize: '12px' }}
+                                  style={{ padding: '6px 11px', fontSize: '12px' }}
                                   onClick={() => {
                                     setSelectedTicketId(lk.ticketId);
                                     if (lk.hasAbono && lk.abonoAmount > 0) {
@@ -4393,7 +4465,7 @@ export default function QuickSellPage() {
                                     window.scrollTo({ top: 0, behavior: 'smooth' });
                                   }}
                                 >
-                                  🎟️ Registrar Venta
+                                  Registrar Venta
                                 </button>
                               </div>
                             </td>
