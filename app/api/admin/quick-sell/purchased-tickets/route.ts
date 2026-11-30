@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { validateSession } from '@/lib/authStore';
 import { getAllEditions } from '@/lib/editions';
 import { parseSaleAbono, encodeSaleAbonoPaymentRef } from '@/lib/abonoHelper';
+import { parseSalePromoter } from '@/lib/promoterHelper';
 
 export const revalidate = 0;
 
@@ -72,11 +73,11 @@ export async function GET(req: NextRequest) {
       queryBuilder = queryBuilder.eq('edition_slug', edition.trim());
     }
 
-    // Filter by Search Query
+    // Filter by Search Query (including payment_ref so searching by promoter name/code works too)
     if (q.trim().length > 0) {
       const searchTerm = `%${q.trim()}%`;
       queryBuilder = queryBuilder.or(
-        `order_id.ilike.${searchTerm},buyer_name.ilike.${searchTerm},buyer_email.ilike.${searchTerm},buyer_phone.ilike.${searchTerm},ticket_name.ilike.${searchTerm},ticket_id.ilike.${searchTerm},edition_name.ilike.${searchTerm}`
+        `order_id.ilike.${searchTerm},buyer_name.ilike.${searchTerm},buyer_email.ilike.${searchTerm},buyer_phone.ilike.${searchTerm},ticket_name.ilike.${searchTerm},ticket_id.ilike.${searchTerm},edition_name.ilike.${searchTerm},payment_ref.ilike.${searchTerm}`
       );
     }
 
@@ -98,6 +99,7 @@ export async function GET(req: NextRequest) {
 
     const formattedData = (purchases || []).map((p: any) => {
       const abonoInfo = parseSaleAbono(p.order_id, p.payment_ref, p.ticket_price);
+      const promoInfo = parseSalePromoter(p.payment_ref);
       return {
         orderId: p.order_id,
         ticketId: p.ticket_id,
@@ -120,6 +122,9 @@ export async function GET(req: NextRequest) {
         remainingBalance: abonoInfo.remainingBalance,
         isFullyPaid: abonoInfo.isFullyPaid,
         abonoNote: abonoInfo.abonoNote,
+        hasPromoter: promoInfo.hasPromoter,
+        promoterCode: promoInfo.promoterCode,
+        promoterName: promoInfo.promoterName,
         language: p.language || 'ES',
         editionSlug: p.edition_slug || 'colombiamoda',
         editionName: p.edition_name || (p.edition_slug === 'entre-soles' ? 'Entre Soles' : 'Colombiamoda'),

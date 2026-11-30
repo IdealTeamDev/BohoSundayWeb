@@ -9,11 +9,12 @@ import {
 import { createOrder, approveOrder } from '@/lib/orderStore';
 import { addEmailToQueue } from '@/lib/emailQueue';
 import { getDynamicTickets, getActiveStage } from '@/lib/tickets';
+import { PROMOTER_COOKIE_NAME, resolvePromoterByCode } from '@/lib/promoterHelper';
 import crypto from 'crypto';
 
 export async function POST(req: NextRequest) {
   try {
-    const { ticketId, buyerInfo, quantity, paymentMethod } = await req.json();
+    const { ticketId, buyerInfo, quantity, paymentMethod, promoterCode: bodyPromoterCode } = await req.json();
 
     if (!ticketId || !buyerInfo || !quantity || !paymentMethod) {
       return NextResponse.json({ error: 'Datos incompletos' }, { status: 400 });
@@ -24,6 +25,23 @@ export async function POST(req: NextRequest) {
     if (!sessionToken) {
       return NextResponse.json({ error: 'Sesión inválida o expirada' }, { status: 401 });
     }
+
+    // Resolve promoter attribution from client body OR server HTTP cookie (3-Layer attribution guarantee)
+    const rawPromoterCode =
+      bodyPromoterCode ||
+      buyerInfo?.promoterCode ||
+      req.cookies.get(PROMOTER_COOKIE_NAME)?.value ||
+      '';
+    const resolvedPromoter = await resolvePromoterByCode(rawPromoterCode);
+    const enrichedBuyerInfo = {
+      ...buyerInfo,
+      ...(resolvedPromoter
+        ? {
+            promoterCode: resolvedPromoter.code,
+            promoterName: resolvedPromoter.name,
+          }
+        : {}),
+    };
 
     const tickets = await getDynamicTickets();
 
@@ -72,8 +90,8 @@ export async function POST(req: NextRequest) {
     // Get active stage
     const activeStage = await getActiveStage();
 
-    // Create pending order
-    await createOrder(orderId, ticketId, sessionToken, buyerInfo, finalQty, paymentMethod, activeStage?.id);
+    // Create pending order with stamped promoter attribution
+    await createOrder(orderId, ticketId, sessionToken, enrichedBuyerInfo, finalQty, paymentMethod, activeStage?.id);
 
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
 
@@ -86,7 +104,7 @@ export async function POST(req: NextRequest) {
         await addEmailToQueue({
           ticketId,
           orderId,
-          buyerInfo,
+          buyerInfo: enrichedBuyerInfo,
           quantity: finalQty,
         });
       } catch (e) {

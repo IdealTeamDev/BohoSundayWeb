@@ -5,6 +5,7 @@ import { getDynamicTickets } from '@/lib/tickets';
 import { getTicketStatus, getRemainingStock, markAsSold, isLockedByWebCustomer } from '@/lib/lockStore';
 import { validateSession } from '@/lib/authStore';
 import { encodeSaleAbonoPaymentRef } from '@/lib/abonoHelper';
+import { encodePromoterPaymentRef, resolvePromoterByCode } from '@/lib/promoterHelper';
 
 export async function POST(req: NextRequest) {
   try {
@@ -26,6 +27,7 @@ export async function POST(req: NextRequest) {
       isAbono = false,
       abonoAmount = 0,
       abonoNote = '',
+      promoterCode: rawPromoterCode = '',
     } = body;
 
     if (!rawTicketId || !buyerInfo || !quantity) {
@@ -79,7 +81,9 @@ export async function POST(req: NextRequest) {
     const parsedAbono = Math.max(0, Number(abonoAmount) || 0);
     const effectiveIsAbono = Boolean(isAbono && !isGuestRequest);
 
-    const paymentRef = effectiveIsAbono
+    const resolvedPromoter = await resolvePromoterByCode(rawPromoterCode);
+
+    const basePaymentRef = effectiveIsAbono
       ? encodeSaleAbonoPaymentRef('manual-sale', {
           isAbono: true,
           totalPrice: totalExpectedPrice,
@@ -88,12 +92,22 @@ export async function POST(req: NextRequest) {
         })
       : 'manual-sale';
 
+    const paymentRef = resolvedPromoter
+      ? encodePromoterPaymentRef(basePaymentRef, resolvedPromoter)
+      : basePaymentRef;
+
     // Normalize buyerInfo fields on the backend as well
     const normalizedBuyerInfo = {
       name: String(buyerInfo.name || '').trim(),
       phone: String(buyerInfo.phone || '').trim(),
       email: String(buyerInfo.email || '').trim(),
       locale: buyerInfo.locale === 'en' ? ('en' as const) : ('es' as const),
+      ...(resolvedPromoter
+        ? {
+            promoterCode: resolvedPromoter.code,
+            promoterName: resolvedPromoter.name,
+          }
+        : {}),
     };
 
     // Generate unique order ID

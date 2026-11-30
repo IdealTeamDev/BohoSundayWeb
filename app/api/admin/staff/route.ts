@@ -22,7 +22,11 @@ export async function GET(req: NextRequest) {
     const adminUser = await authCheck(req);
     if (!adminUser) return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
 
-    const { data, error } = await supabase.from('staff_users').select('id, name, username, role, is_active').order('created_at', { ascending: true });
+    const { data, error } = await supabase
+      .from('staff_users')
+      .select('id, name, username, role, is_active')
+      .neq('role', 'promoter')
+      .order('created_at', { ascending: true });
     
     if (error) throw error;
     

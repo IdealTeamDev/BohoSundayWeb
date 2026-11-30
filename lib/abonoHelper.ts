@@ -39,7 +39,8 @@ export function parseSaleAbono(
 
   const abonoMarkerIndex = ref.indexOf('|abono:');
   if (abonoMarkerIndex !== -1) {
-    const jsonPart = ref.slice(abonoMarkerIndex + '|abono:'.length);
+    const afterAbono = ref.slice(abonoMarkerIndex + '|abono:'.length);
+    const jsonPart = afterAbono.split('|promo:')[0];
     try {
       const parsed = JSON.parse(jsonPart);
       const totalPrice = Number(parsed.totalPrice) > 0 ? Number(parsed.totalPrice) : rawPrice;
@@ -75,7 +76,7 @@ export function parseSaleAbono(
 }
 
 /**
- * Encodes Abono metadata into `payment_ref` for `purchased_tickets`.
+ * Encodes Abono metadata into `payment_ref` for `purchased_tickets`, preserving any `|promo:` metadata.
  */
 export function encodeSaleAbonoPaymentRef(
   baseRef: string | null | undefined,
@@ -86,9 +87,14 @@ export function encodeSaleAbonoPaymentRef(
     note?: string;
   }
 ): string {
-  const rawBase = String(baseRef || 'manual-sale').split('|abono:')[0] || 'manual-sale';
+  const fullRef = String(baseRef || 'manual-sale').trim();
+  const promoIndex = fullRef.indexOf('|promo:');
+  const existingPromoSegment =
+    promoIndex !== -1 ? '|promo:' + fullRef.slice(promoIndex + '|promo:'.length).split('|abono:')[0] : '';
+
+  const rawBase = fullRef.split('|abono:')[0].split('|promo:')[0] || 'manual-sale';
   if (!meta.isAbono) {
-    return rawBase;
+    return `${rawBase}${existingPromoSegment}`;
   }
 
   const payload = {
@@ -99,7 +105,7 @@ export function encodeSaleAbonoPaymentRef(
     updatedAt: new Date().toISOString(),
   };
 
-  return `${rawBase}|abono:${JSON.stringify(payload)}`;
+  return `${rawBase}|abono:${JSON.stringify(payload)}${existingPromoSegment}`;
 }
 
 /**

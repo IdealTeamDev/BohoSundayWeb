@@ -10,13 +10,14 @@ import {
   scheduleAbandonedCartTimer,
   triggerAbandonedCartForOrder,
 } from './abandonedCart';
+import { encodePromoterPaymentRef, parseSalePromoter } from './promoterHelper';
 import crypto from 'crypto';
 
 export interface OrderDetail {
   orderId: string;
   ticketId: string;
   sessionToken: string;
-  buyerInfo: BuyerInfo;
+  buyerInfo: BuyerInfo & { promoterCode?: string; promoterName?: string };
   quantity: number;
   paymentMethod: 'mercadopago' | 'wompi';
   status: 'pending' | 'approved' | 'rejected';
@@ -58,7 +59,7 @@ export async function createOrder(
   orderId: string,
   ticketId: string,
   sessionToken: string,
-  buyerInfo: BuyerInfo,
+  buyerInfo: BuyerInfo & { promoterCode?: string; promoterName?: string },
   quantity: number,
   paymentMethod: 'mercadopago' | 'wompi',
   stageId?: string
@@ -67,6 +68,8 @@ export async function createOrder(
   const activeEdition = await getActiveEdition();
 
   let firstTrackedAt = createdAt;
+  let draftPromoterCode = '';
+  let draftPromoterName = '';
   const draftOrderId = sessionToken ? buildDraftOrderId(ticketId, sessionToken) : '';
 
   if (draftOrderId) {
@@ -86,6 +89,8 @@ export async function createOrder(
         firstTrackedAt =
           Number(draftInfo.firstTrackedAt) ||
           (draftRow.created_at ? new Date(draftRow.created_at).getTime() : createdAt);
+        if (draftInfo.promoterCode) draftPromoterCode = String(draftInfo.promoterCode);
+        if (draftInfo.promoterName) draftPromoterName = String(draftInfo.promoterName);
         await supabase.from('orders').delete().eq('order_id', draftOrderId);
       }
     } catch (e) {
@@ -93,8 +98,12 @@ export async function createOrder(
     }
   }
 
+  const finalPromoterCode = buyerInfo.promoterCode || draftPromoterCode || undefined;
+  const finalPromoterName = buyerInfo.promoterName || draftPromoterName || finalPromoterCode || undefined;
+
   const enrichedBuyerInfo: BuyerInfo & Record<string, any> = {
     ...buyerInfo,
+    ...(finalPromoterCode ? { promoterCode: finalPromoterCode, promoterName: finalPromoterName } : {}),
     trackAbandonedCart: true,
     firstTrackedAt,
     abandonedEmailSent: false,
@@ -303,6 +312,14 @@ export async function approveOrder(
       const ticketPrice = isGuest ? 0 : (ticket?.price || 0);
       const activeEdition = order.editionSlug ? { slug: order.editionSlug, name: order.editionName || 'Colombiamoda' } : await getActiveEdition();
 
+      const promoInfo = parseSalePromoter(paymentId, order.buyerInfo);
+      const finalPaymentRef = promoInfo.hasPromoter
+        ? encodePromoterPaymentRef(paymentId, {
+            code: promoInfo.promoterCode,
+            name: promoInfo.promoterName,
+          })
+        : paymentId;
+
       const baseTicketRow = {
         order_id: order.orderId,
         ticket_id: order.ticketId,
@@ -316,7 +333,7 @@ export async function approveOrder(
         accesos_restantes: totalAccesos,
         status: 'paid',
         checksum: checksum,
-        payment_ref: paymentId,
+        payment_ref: finalPaymentRef,
         created_at: new Date(order.createdAt).toISOString(),
         language: languageStr,
         ticket_price: ticketPrice,

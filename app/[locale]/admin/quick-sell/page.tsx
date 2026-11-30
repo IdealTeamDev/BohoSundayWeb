@@ -398,8 +398,8 @@ export default function QuickSellPage() {
   const params = useParams();
   const currentLocale = (params?.locale as 'es' | 'en') || 'es';
 
-  // Navigation View State: 'resumen' | 'venta' | 'mapa' | 'compras' | 'abonos' | 'preregistro' | 'etapas' | 'zonas' | 'usuarios'
-  const [activeView, setActiveView] = useState<'resumen' | 'venta' | 'mapa' | 'compras' | 'abonos' | 'preregistro' | 'etapas' | 'zonas' | 'usuarios'>('resumen');
+  // Navigation View State: 'resumen' | 'venta' | 'mapa' | 'compras' | 'abonos' | 'promotores' | 'preregistro' | 'etapas' | 'zonas' | 'usuarios'
+  const [activeView, setActiveView] = useState<'resumen' | 'venta' | 'mapa' | 'compras' | 'abonos' | 'promotores' | 'preregistro' | 'etapas' | 'zonas' | 'usuarios'>('resumen');
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
 
   // Authentication State
@@ -462,6 +462,7 @@ export default function QuickSellPage() {
   const [saleIsAbono, setSaleIsAbono] = useState<boolean>(false);
   const [saleAbonoAmount, setSaleAbonoAmount] = useState<string>('');
   const [saleAbonoNote, setSaleAbonoNote] = useState<string>('');
+  const [salePromoterCode, setSalePromoterCode] = useState<string>('');
 
   // Dedicated Abonos View & Edit Modal State
   const [abonoSalesList, setAbonoSalesList] = useState<any[]>([]);
@@ -488,6 +489,18 @@ export default function QuickSellPage() {
   const [newStaffRole, setNewStaffRole] = useState<'admin' | 'bouncer'>('admin');
   const [creatingStaff, setCreatingStaff] = useState<boolean>(false);
   const [staffFeedback, setStaffFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  // Promoters & Referral Attribution State
+  const [promotersList, setPromotersList] = useState<any[]>([]);
+  const [promotersLoading, setPromotersLoading] = useState<boolean>(false);
+  const [newPromoterName, setNewPromoterName] = useState<string>('');
+  const [newPromoterCode, setNewPromoterCode] = useState<string>('');
+  const [newPromoterPhone, setNewPromoterPhone] = useState<string>('');
+  const [newPromoterNote, setNewPromoterNote] = useState<string>('');
+  const [creatingPromoter, setCreatingPromoter] = useState<boolean>(false);
+  const [promoterFeedback, setPromoterFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [selectedPromoterDetail, setSelectedPromoterDetail] = useState<any | null>(null);
+  const [copiedPromoterCode, setCopiedPromoterCode] = useState<string | null>(null);
 
   // Zone Attribute Manager State
   const [zonesList, setZonesList] = useState<ZoneCategoryConfig[]>([]);
@@ -1821,6 +1834,129 @@ export default function QuickSellPage() {
     }
   };
 
+  // Promoters Management Functions
+  const fetchPromotersData = useCallback(async (edition = selectedEditionFilter) => {
+    setPromotersLoading(true);
+    try {
+      const token = localStorage.getItem('admin_token') || '';
+      const res = await fetch(`/api/admin/promoters?edition=${encodeURIComponent(edition || 'all')}`, {
+        headers: { 'x-admin-token': token },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && Array.isArray(data.promoters)) {
+          setPromotersList(data.promoters);
+        }
+      }
+    } catch (err) {
+      console.error('Error fetching promoters:', err);
+    } finally {
+      setPromotersLoading(false);
+    }
+  }, [selectedEditionFilter]);
+
+  useEffect(() => {
+    fetchPromotersData('all');
+  }, [fetchPromotersData]);
+
+  const handleCreatePromoter = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPromoterFeedback(null);
+    if (!newPromoterName.trim()) {
+      setPromoterFeedback({ type: 'error', message: 'Por favor ingresa el nombre del promotor.' });
+      return;
+    }
+
+    setCreatingPromoter(true);
+    try {
+      const token = localStorage.getItem('admin_token') || '';
+      const res = await fetch('/api/admin/promoters', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-token': token,
+        },
+        body: JSON.stringify({
+          name: newPromoterName.trim(),
+          code: newPromoterCode.trim() || newPromoterName.trim(),
+          phone: newPromoterPhone.trim(),
+          note: newPromoterNote.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setPromoterFeedback({
+          type: 'success',
+          message: `Promotor "${data.promoter.name}" creado con código "${data.promoter.code}".`,
+        });
+        setNewPromoterName('');
+        setNewPromoterCode('');
+        setNewPromoterPhone('');
+        setNewPromoterNote('');
+        await fetchPromotersData(selectedEditionFilter);
+      } else {
+        setPromoterFeedback({
+          type: 'error',
+          message: data.error || 'Error al crear el promotor.',
+        });
+      }
+    } catch (err) {
+      console.error('Error creating promoter:', err);
+      setPromoterFeedback({ type: 'error', message: 'Error de red al crear el promotor.' });
+    } finally {
+      setCreatingPromoter(false);
+    }
+  };
+
+  const handleDeletePromoter = async (promoter: any) => {
+    if (String(promoter.id || '').startsWith('adhoc-')) {
+      alert('Este registro proviene de ventas existentes con ese código y no tiene perfil manual que eliminar.');
+      return;
+    }
+    const confirmed = window.confirm(
+      `¿Estás seguro de eliminar el promotor "${promoter.name}" (${promoter.code})?\n\nLas ventas que ya quedaron registradas a su nombre se conservarán en el historial.`
+    );
+    if (!confirmed) return;
+
+    try {
+      const token = localStorage.getItem('admin_token') || '';
+      const res = await fetch(`/api/admin/promoters?id=${encodeURIComponent(promoter.id)}`, {
+        method: 'DELETE',
+        headers: { 'x-admin-token': token },
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        fetchPromotersData(selectedEditionFilter);
+      } else {
+        alert(data.error || 'Error al eliminar el promotor.');
+      }
+    } catch (err) {
+      console.error('Error deleting promoter:', err);
+      alert('Error de red al eliminar el promotor.');
+    }
+  };
+
+  const getPromoterShareUrl = (code: string) => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://bohosunday.com';
+    return `${origin}/es?ref=${encodeURIComponent(code)}`;
+  };
+
+  const handleCopyPromoterLink = (code: string) => {
+    const url = getPromoterShareUrl(code);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(() => {
+        setCopiedPromoterCode(code);
+        setTimeout(() => {
+          setCopiedPromoterCode((prev) => (prev === code ? null : prev));
+        }, 2500);
+      }).catch(() => {
+        window.prompt('Copia el link del promotor:', url);
+      });
+    } else {
+      window.prompt('Copia el link del promotor:', url);
+    }
+  };
+
   useEffect(() => {
     if (activeView === 'compras') {
       const delayDebounceFn = setTimeout(() => {
@@ -1831,10 +1967,12 @@ export default function QuickSellPage() {
       return () => clearTimeout(delayDebounceFn);
     } else if (activeView === 'abonos') {
       fetchAbonosData(selectedEditionFilter);
+    } else if (activeView === 'promotores' || activeView === 'venta') {
+      fetchPromotersData(selectedEditionFilter);
     } else if (activeView === 'usuarios') {
       fetchStaffUsers();
     }
-  }, [activeView, purchasedPage, selectedZone, purchasedSearch, purchasedLimit, selectedEditionFilter, purchasedTypeFilter, fetchPurchasedTickets, fetchPendingOrders, fetchAbonosData, fetchStaffUsers]);
+  }, [activeView, purchasedPage, selectedZone, purchasedSearch, purchasedLimit, selectedEditionFilter, purchasedTypeFilter, fetchPurchasedTickets, fetchPendingOrders, fetchAbonosData, fetchPromotersData, fetchStaffUsers]);
 
   // Handle Edition Actions
   const handleSetActiveEdition = async (slug: string) => {
@@ -2231,6 +2369,7 @@ export default function QuickSellPage() {
           isAbono: saleIsAbono && !isGuestTicket,
           abonoAmount: saleIsAbono && !isGuestTicket ? cleanAbonoNum : totalPrice,
           abonoNote: saleAbonoNote.trim(),
+          promoterCode: salePromoterCode || undefined,
         }),
       });
 
@@ -2269,6 +2408,7 @@ export default function QuickSellPage() {
       fetchResumenData();
       fetchTicketsData();
       fetchAbonosData(selectedEditionFilter);
+      fetchPromotersData(selectedEditionFilter);
 
     } catch (err) {
       console.error('Error submitting quick sell:', err);
@@ -2290,6 +2430,7 @@ export default function QuickSellPage() {
     setSaleIsAbono(false);
     setSaleAbonoAmount('');
     setSaleAbonoNote('');
+    setSalePromoterCode('');
     setShowSuccessModal(false);
     setModalData(null);
     setErrors({});
@@ -2462,6 +2603,19 @@ export default function QuickSellPage() {
                   <span className="count">
                     {abonoSalesList.filter((s) => !s.isFullyPaid).length + abonoLocksList.filter((l) => l.hasAbono).length}
                   </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                data-view="promotores"
+                aria-current={activeView === 'promotores' ? 'page' : undefined}
+                onClick={() => { setActiveView('promotores'); setMobileMenuOpen(false); }}
+              >
+                <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                Promotores
+                {promotersList.length > 0 && (
+                  <span className="count">{promotersList.length}</span>
                 )}
               </button>
 
@@ -2868,6 +3022,25 @@ export default function QuickSellPage() {
                       </div>
                     );
                   })()}
+
+                  <div className="field" style={{ marginTop: '14px', marginBottom: 0 }}>
+                    <label htmlFor="venta-promotor">Promotor (opcional)</label>
+                    <select
+                      id="venta-promotor"
+                      value={salePromoterCode}
+                      onChange={(e) => setSalePromoterCode(e.target.value)}
+                    >
+                      <option value="">Sin promotor (Venta directa)</option>
+                      {promotersList.map((p) => (
+                        <option key={p.code} value={p.code}>
+                          {p.name} ({p.code})
+                        </option>
+                      ))}
+                    </select>
+                    <span className="help">
+                      Si esta venta manual fue referida por un promotor, selecciónalo para que sume a sus métricas.
+                    </span>
+                  </div>
                 </div>
 
                 {/* Comprador Fieldset */}
@@ -3520,6 +3693,14 @@ export default function QuickSellPage() {
                                 ) : (
                                   <span className="pill pill-muted" style={{ fontSize: '10px', padding: '1px 6px', marginLeft: '4px' }}>
                                     WEB PASARELA
+                                  </span>
+                                )}
+                                {item.hasPromoter && (
+                                  <span
+                                    className="pill pill-bronze"
+                                    style={{ fontSize: '10px', padding: '1px 6px', marginLeft: '4px', fontWeight: 600 }}
+                                  >
+                                    Promotor: {item.promoterName}
                                   </span>
                                 )}
                               </span>
@@ -4637,7 +4818,398 @@ export default function QuickSellPage() {
               </form>
             </div>
           </div>
+
+          {/* ---------- 10. PROMOTORES Y LINKS DE VENTA VIEW ---------- */}
+          <div className={`view ${activeView === 'promotores' ? 'is-active' : ''}`} id="v-promotores">
+            <header className="topbar" style={{ margin: '-24px -28px 24px' }}>
+              <div>
+                <h2>Promotores y Links de Venta</h2>
+                <div className="sub">
+                  Crea links únicos por promotor y consulta cuántas ventas, boletas/mesas y recaudación ha generado cada uno
+                </div>
+              </div>
+              <div className="actions">
+                <select
+                  value={selectedEditionFilter}
+                  onChange={(e) => {
+                    setSelectedEditionFilter(e.target.value);
+                    fetchPromotersData(e.target.value);
+                  }}
+                  style={{
+                    padding: '8px 12px',
+                    borderRadius: 'var(--r-control)',
+                    border: '1px solid var(--line)',
+                    fontSize: '13px',
+                    background: '#fff',
+                  }}
+                >
+                  <option value="all">Todas las ediciones</option>
+                  {editions.map((ed) => (
+                    <option key={ed.slug} value={ed.slug}>
+                      {ed.name} {ed.is_active ? '★' : ''}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => fetchPromotersData(selectedEditionFilter)}
+                  disabled={promotersLoading}
+                >
+                  {promotersLoading ? 'Actualizando...' : 'Actualizar métricas'}
+                </button>
+              </div>
+            </header>
+
+            <div className="stack">
+              {/* Resumen General de Promotores */}
+              <div className="card">
+                <div className="split" style={{ borderTop: 0 }}>
+                  <div>
+                    <div className="k">Promotores registrados</div>
+                    <div className="v">{promotersList.length}</div>
+                  </div>
+                  <div>
+                    <div className="k">Ventas atribuidas a promotores</div>
+                    <div className="v">
+                      {promotersList.reduce((acc, p) => acc + (Number(p.salesCount) || 0), 0)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="k">Recaudado por promotores</div>
+                    <div className="v">
+                      ${promotersList.reduce((acc, p) => acc + (Number(p.totalRevenue) || 0), 0).toLocaleString('es-CO')}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="form-grid">
+                {/* Listado y Rendimiento por Promotor */}
+                <div className="card">
+                  <div className="card-head">
+                    <div>
+                      <h3>Rendimiento por Promotor ({promotersList.length})</h3>
+                      <p>
+                        El sistema atribuye automáticamente la compra al último link de promotor abierto por el cliente (persistente por 30 días aunque recargue o salga de la página).
+                      </p>
+                    </div>
+                  </div>
+
+                  <div style={{ overflowX: 'auto' }}>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Promotor</th>
+                          <th>Link de Compra</th>
+                          <th style={{ textAlign: 'center' }}>Ventas</th>
+                          <th style={{ textAlign: 'right' }}>Total Recaudado</th>
+                          <th style={{ textAlign: 'center' }}>Acciones</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {promotersLoading && promotersList.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} style={{ textAlign: 'center', padding: '30px' }}>
+                              Cargando promotores...
+                            </td>
+                          </tr>
+                        ) : promotersList.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} style={{ textAlign: 'center', padding: '30px' }}>
+                              Aún no hay promotores creados. Crea el primero en el formulario de la derecha para generar su link de compra.
+                            </td>
+                          </tr>
+                        ) : (
+                          promotersList.map((p) => {
+                            const shareUrl = getPromoterShareUrl(p.code);
+                            const isCopied = copiedPromoterCode === p.code;
+                            return (
+                              <tr key={p.id || p.code}>
+                                <td>
+                                  <div className="who">
+                                    <b>{p.name}</b>
+                                    <span className="ord">Código: {p.code}</span>
+                                    {(p.phone || p.note) && (
+                                      <span>{[p.phone, p.note].filter(Boolean).join(' · ')}</span>
+                                    )}
+                                  </div>
+                                </td>
+                                <td>
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxWidth: '280px' }}>
+                                    <code
+                                      style={{
+                                        fontSize: '11.5px',
+                                        background: '#FAF8F5',
+                                        border: '1px solid var(--line)',
+                                        padding: '4px 8px',
+                                        borderRadius: '4px',
+                                        color: 'var(--ink-2)',
+                                        overflow: 'hidden',
+                                        textOverflow: 'ellipsis',
+                                        whiteSpace: 'nowrap',
+                                      }}
+                                      title={shareUrl}
+                                    >
+                                      {shareUrl}
+                                    </code>
+                                  </div>
+                                </td>
+                                <td style={{ textAlign: 'center' }}>
+                                  <span className={`pill ${p.salesCount > 0 ? 'pill-ok' : 'pill-muted'}`} style={{ fontWeight: 600 }}>
+                                    {p.salesCount} {p.salesCount === 1 ? 'venta' : 'ventas'}
+                                  </span>
+                                  {p.ticketsCount > 0 && (
+                                    <div style={{ fontSize: '11px', color: 'var(--ink-3)', marginTop: '2px' }}>
+                                      {p.ticketsCount} {p.ticketsCount === 1 ? 'acceso' : 'accesos'}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="amt" style={{ fontWeight: 700, color: p.totalRevenue > 0 ? 'var(--ok)' : 'var(--ink-2)' }}>
+                                  ${Number(p.totalRevenue || 0).toLocaleString('es-CO')}
+                                </td>
+                                <td style={{ textAlign: 'center' }}>
+                                  <div style={{ display: 'flex', gap: '6px', justifyContent: 'center', flexWrap: 'wrap' }}>
+                                    <button
+                                      type="button"
+                                      className="btn btn-primary"
+                                      style={{ padding: '6px 11px', fontSize: '12px' }}
+                                      onClick={() => handleCopyPromoterLink(p.code)}
+                                    >
+                                      {isCopied ? 'Link copiado' : 'Copiar link'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="rowact"
+                                      onClick={() => setSelectedPromoterDetail(p)}
+                                    >
+                                      Ver clientes ({p.buyers?.length || 0})
+                                    </button>
+                                    {!String(p.id || '').startsWith('adhoc-') && (
+                                      <button
+                                        type="button"
+                                        className="rowact"
+                                        style={{ color: 'var(--sold)' }}
+                                        onClick={() => handleDeletePromoter(p)}
+                                      >
+                                        Eliminar
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Formulario Crear Nuevo Promotor */}
+                <form onSubmit={handleCreatePromoter} className="card">
+                  <div className="fieldset">
+                    <h4>Crear nuevo promotor</h4>
+                    <p className="hint">
+                      Genera un link personalizado para compartir por WhatsApp o redes sociales.
+                    </p>
+
+                    {promoterFeedback && (
+                      <div
+                        style={{
+                          marginBottom: '14px',
+                          padding: '12px 14px',
+                          borderRadius: 'var(--r-control)',
+                          background: promoterFeedback.type === 'success' ? 'var(--ok-soft)' : 'var(--sold-soft)',
+                          color: promoterFeedback.type === 'success' ? 'var(--ok)' : 'var(--sold)',
+                          fontSize: '13px',
+                          fontWeight: 600,
+                        }}
+                      >
+                        {promoterFeedback.message}
+                      </div>
+                    )}
+
+                    <div className="field">
+                      <label htmlFor="pr-name">Nombre del promotor</label>
+                      <input
+                        id="pr-name"
+                        type="text"
+                        placeholder="Ej: Santiago"
+                        value={newPromoterName}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setNewPromoterName(val);
+                          const autoSlug = val
+                            .trim()
+                            .toLowerCase()
+                            .normalize('NFD')
+                            .replace(/[\u0300-\u036f]/g, '')
+                            .replace(/[^a-z0-9_-]+/g, '-')
+                            .replace(/^-+|-+$/g, '');
+                          setNewPromoterCode(autoSlug);
+                        }}
+                      />
+                    </div>
+
+                    <div className="field">
+                      <label htmlFor="pr-code">Código para el link</label>
+                      <input
+                        id="pr-code"
+                        type="text"
+                        placeholder="santiago"
+                        value={newPromoterCode}
+                        onChange={(e) =>
+                          setNewPromoterCode(
+                            e.target.value
+                              .toLowerCase()
+                              .normalize('NFD')
+                              .replace(/[\u0300-\u036f]/g, '')
+                              .replace(/[^a-z0-9_-]+/g, '-')
+                          )
+                        }
+                      />
+                      <span className="help">
+                        Link: <b>{getPromoterShareUrl(newPromoterCode || 'codigo')}</b>
+                      </span>
+                    </div>
+
+                    <div className="field">
+                      <label htmlFor="pr-phone">Teléfono / WhatsApp (opcional)</label>
+                      <input
+                        id="pr-phone"
+                        type="text"
+                        placeholder="300 000 0000"
+                        value={newPromoterPhone}
+                        onChange={(e) => setNewPromoterPhone(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="field">
+                      <label htmlFor="pr-note">Nota interna (opcional)</label>
+                      <input
+                        id="pr-note"
+                        type="text"
+                        placeholder="Equipo RRPP / Comisión"
+                        value={newPromoterNote}
+                        onChange={(e) => setNewPromoterNote(e.target.value)}
+                      />
+                    </div>
+
+                    <button type="submit" className="btn btn-primary btn-lg" disabled={creatingPromoter}>
+                      {creatingPromoter ? 'Creando promotor...' : '+ Crear Promotor'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
         </div>
+      </div>
+
+      {/* ============ MODAL CLIENTES POR PROMOTOR ============ */}
+      <div
+        className={`scrim ${selectedPromoterDetail ? 'is-open' : ''}`}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setSelectedPromoterDetail(null);
+        }}
+      >
+        {selectedPromoterDetail && (
+          <div className="dialog" style={{ maxWidth: '720px' }} role="dialog" aria-modal="true">
+            <header>
+              <h3>
+                Ventas de {selectedPromoterDetail.name} ({selectedPromoterDetail.salesCount || 0})
+              </h3>
+              <button type="button" aria-label="Cerrar" onClick={() => setSelectedPromoterDetail(null)}>
+                &times;
+              </button>
+            </header>
+            <div className="body">
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '10px',
+                  padding: '12px 14px',
+                  background: '#FAF8F5',
+                  border: '1px solid var(--line)',
+                  borderRadius: 'var(--r-control)',
+                  marginBottom: '16px',
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: '12px', color: 'var(--ink-2)' }}>Link del promotor</div>
+                  <div style={{ fontWeight: 600, fontSize: '13px' }}>
+                    {getPromoterShareUrl(selectedPromoterDetail.code)}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => handleCopyPromoterLink(selectedPromoterDetail.code)}
+                >
+                  {copiedPromoterCode === selectedPromoterDetail.code ? 'Link copiado' : 'Copiar link'}
+                </button>
+              </div>
+
+              {(!selectedPromoterDetail.buyers || selectedPromoterDetail.buyers.length === 0) ? (
+                <div style={{ textAlign: 'center', padding: '28px 16px', color: 'var(--ink-2)', fontSize: '13.5px' }}>
+                  Aún no hay ventas registradas con el link de este promotor para el filtro seleccionado.
+                </div>
+              ) : (
+                <div style={{ overflowX: 'auto' }}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Comprador</th>
+                        <th>Entrada / Mesa</th>
+                        <th>Edición</th>
+                        <th style={{ textAlign: 'right' }}>Valor Pagado</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selectedPromoterDetail.buyers.map((b: any) => (
+                        <tr key={b.orderId}>
+                          <td>
+                            <div className="who">
+                              <b>{b.buyerName}</b>
+                              <span>{b.buyerEmail} · {b.buyerPhone}</span>
+                              <span className="ord">{b.orderId}</span>
+                            </div>
+                          </td>
+                          <td>
+                            <b>{b.ticketName} {b.ticketNumber ? `#${b.ticketNumber}` : ''}</b>
+                            <div style={{ fontSize: '11.5px', color: 'var(--ink-3)' }}>
+                              {b.totalAccesos} {b.totalAccesos === 1 ? 'acceso' : 'accesos'} · {b.isManualSale ? 'Venta Manual' : 'Compra Web'}
+                            </div>
+                          </td>
+                          <td>
+                            <span className="pill pill-muted">{b.editionName || b.editionSlug}</span>
+                          </td>
+                          <td className="amt" style={{ fontWeight: 700, color: 'var(--ok)' }}>
+                            ${Number(b.amountPaid || 0).toLocaleString('es-CO')}
+                            {b.isAbono && (
+                              <div style={{ fontSize: '11px', color: '#B07D1E' }}>
+                                (Con Abono · Total ${Number(b.totalPrice || 0).toLocaleString('es-CO')})
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+            <footer>
+              <button type="button" className="btn btn-ghost" onClick={() => setSelectedPromoterDetail(null)}>
+                Cerrar
+              </button>
+            </footer>
+          </div>
+        )}
       </div>
 
       {/* ============ MODAL EDITAR ABONO DE VENTA MANUAL ============ */}

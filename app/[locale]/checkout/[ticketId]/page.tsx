@@ -10,6 +10,7 @@ import { sortedCountries, getFlagEmoji } from '@/data/countries';
 import CountdownTimer from '@/components/checkout/CountdownTimer';
 import PaymentMethodSelector from '@/components/checkout/PaymentMethodSelector';
 import MPCardBrick from '@/components/checkout/MPCardBrick';
+import { getClientPromoterCode } from '@/components/promoter/PromoterTracker';
 
 export default function CheckoutPage() {
   const params = useParams();
@@ -62,12 +63,14 @@ export default function CheckoutPage() {
       const email = (current.form.email || '').trim();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return;
 
+      const activePromoter = getClientPromoterCode();
       const payload = JSON.stringify({
         action,
         ticketId,
         orderId: current.checkoutOrderId || undefined,
         quantity: current.quantity,
         paymentMethod: current.paymentMethod || 'wompi',
+        promoterCode: activePromoter || undefined,
         buyerInfo: {
           name: current.form.name,
           phone: `${current.form.phonePrefix} ${current.form.phone}`.trim(),
@@ -75,6 +78,7 @@ export default function CheckoutPage() {
           docType: current.form.docType,
           docNumber: current.form.docNumber,
           locale,
+          ...(activePromoter ? { promoterCode: activePromoter } : {}),
         },
       });
 
@@ -167,6 +171,7 @@ export default function CheckoutPage() {
     setLoading(true);
     setSubmitError(null);
 
+    const activePromoter = getClientPromoterCode();
     const buyerInfo = {
       name: form.name,
       phone: `${form.phonePrefix} ${form.phone}`,
@@ -174,6 +179,7 @@ export default function CheckoutPage() {
       docType: form.docType,
       docNumber: form.docNumber,
       locale,
+      ...(activePromoter ? { promoterCode: activePromoter } : {}),
     };
 
     try {
@@ -185,6 +191,7 @@ export default function CheckoutPage() {
           buyerInfo,
           quantity,
           paymentMethod,
+          promoterCode: activePromoter || undefined,
         }),
       });
 

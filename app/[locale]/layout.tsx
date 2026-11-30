@@ -2,6 +2,7 @@ import { displayFlyer, nunito, agilera, averia, gritor, retroDream } from "../fo
 import SplashScreen from '@/components/splash/SplashScreen';
 import WhatsAppButton from '@/components/whatsapp/WhatsAppButton';
 import FacebookPixel from '@/components/FacebookPixel';
+import PromoterTracker from '@/components/promoter/PromoterTracker';
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
 import type { Metadata } from "next";
@@ -58,6 +59,7 @@ export default async function RootLayout({
     >
       <body>
         <FacebookPixel />
+        <PromoterTracker />
         {/* Se oculta la animación de precarga (SplashScreen) al iniciar la web */}
         <SplashScreen />
         <Providers>
