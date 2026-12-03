@@ -131,8 +131,15 @@ export async function POST(req: NextRequest) {
     } else if (paymentStatus === 'rejected' || paymentStatus === 'cancelled') {
       // 2. If payment was REJECTED / CANCELLED
       // Keep the session lock alive until its timer expires so the buyer can retry with another card or switch to Wompi without losing their table.
-      console.log(`[Webhook Mercado Pago] ❌ Payment for Order ${orderId} was ${paymentStatus}. Marking order as rejected (preserving session lock for retry).`);
-      await rejectOrder(orderId, `Payment ${paymentStatus} by provider.`);
+      const mpDetail = [
+        `Webhook Mercado Pago: Pago ${paymentId} en estado ${paymentStatus}`,
+        paymentData.payment_method_id ? `Método: ${paymentData.payment_method_id}` : '',
+        paymentData.status_detail ? `Motivo: ${paymentData.status_detail}` : '',
+      ]
+        .filter(Boolean)
+        .join(' | ');
+      console.log(`[Webhook Mercado Pago] ❌ Payment for Order ${orderId} was ${paymentStatus} (${mpDetail}). Marking order as rejected (preserving session lock for retry).`);
+      await rejectOrder(orderId, mpDetail);
     }
 
     return new Response(JSON.stringify({ success: true }), {

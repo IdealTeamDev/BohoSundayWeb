@@ -420,6 +420,8 @@ export async function rejectOrder(orderId: string, errorDetail?: string): Promis
       sessionToken: updatedOrder.sessionToken,
       ticketId: updatedOrder.ticketId,
       buyerInfo: updatedOrder.buyerInfo,
+      paymentMethod: updatedOrder.paymentMethod,
+      errorDetail,
       reason: 'payment_failed',
     }).catch((err) => {
       console.error('[OrderStore] Error triggering abandoned cart recovery email on rejectOrder:', err);

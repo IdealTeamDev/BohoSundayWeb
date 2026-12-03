@@ -3,6 +3,7 @@ import { getOrder, approveOrder, rejectOrder } from '@/lib/orderStore';
 import { markAsSold, releaseLock } from '@/lib/lockStore';
 import { addEmailToQueue } from '@/lib/emailQueue';
 import { getDynamicTickets } from '@/lib/tickets';
+import { formatWompiFailureDetail } from '@/lib/wompiReconciliation';
 import crypto from 'crypto';
 
 // Helper to validate the Wompi signature
@@ -122,8 +123,11 @@ export async function POST(req: NextRequest) {
       console.log(`[Wompi Webhook] ✅ Order ${orderId} finalized and confirmation email queued.`);
 
     } else if (status === 'DECLINED' || status === 'VOIDED' || status === 'ERROR') {
-      console.log(`[Wompi Webhook] ❌ Transaction for Order ${orderId} failed with status ${status}. Marking order as rejected (preserving session lock until timer expires so buyer can retry).`);
-      await rejectOrder(orderId, `Wompi payment failed with status: ${status}`);
+      const failureDetail = formatWompiFailureDetail('Webhook Wompi', transaction);
+      console.log(
+        `[Wompi Webhook] ❌ Transaction for Order ${orderId} failed (${failureDetail}). Marking order as rejected (preserving session lock until timer expires so buyer can retry).`
+      );
+      await rejectOrder(orderId, failureDetail);
     }
 
     return NextResponse.json({ success: true });

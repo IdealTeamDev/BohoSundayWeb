@@ -15,6 +15,102 @@ export interface ReconcileOrderResult {
   paymentId?: string;
   message: string;
   wompiStatus?: string;
+  wompiStatusMessage?: string;
+  wompiPaymentMethodType?: string;
+  wompiPaymentMethodLabel?: string;
+  errorDetail?: string;
+}
+
+const WOMPI_PAYMENT_METHOD_LABELS: Record<string, string> = {
+  CARD: 'Tarjeta',
+  PSE: 'PSE',
+  NEQUI: 'Nequi',
+  BANCOLOMBIA_TRANSFER: 'Botón Bancolombia',
+  BANCOLOMBIA_COLLECT: 'Corresponsal Bancolombia',
+  BANCOLOMBIA_QR: 'QR Bancolombia',
+  BANCOLOMBIA_BNPL: 'Bancolombia BNPL',
+  DAVIPLATA: 'Daviplata',
+  PCOL: 'Puntos Colombia',
+  SU_PLUS: 'Su+ Pay',
+};
+
+/**
+ * Extracts structured metadata (method label, status, bank/gateway reason) from a Wompi transaction object.
+ */
+export function extractWompiFailureInfo(tx: any): {
+  txId: string;
+  status: string;
+  paymentMethodType: string;
+  paymentMethodLabel: string;
+  statusMessage: string;
+} {
+  const txId = String(tx?.id || '').trim();
+  const status = String(tx?.status || '').trim().toUpperCase();
+  const paymentMethodType = String(tx?.payment_method_type || tx?.payment_method?.type || '')
+    .trim()
+    .toUpperCase();
+  const extra = tx?.payment_method?.extra || {};
+
+  let paymentMethodLabel =
+    WOMPI_PAYMENT_METHOD_LABELS[paymentMethodType] || paymentMethodType || 'No especificado';
+
+  if (paymentMethodType === 'CARD') {
+    const brand = String(extra.brand || extra.card_type || '').trim();
+    const lastFour = String(extra.last_four || '').trim();
+    const details = [brand, lastFour ? `****${lastFour}` : ''].filter(Boolean).join(' ');
+    if (details) {
+      paymentMethodLabel = `Tarjeta (${details})`;
+    }
+  } else if (paymentMethodType === 'PSE') {
+    const bankName = String(extra.financial_institution_name || '').trim();
+    if (bankName) {
+      paymentMethodLabel = `PSE (${bankName})`;
+    }
+  }
+
+  const rawStatusMessage = String(tx?.status_message || '').trim();
+  const extraReason = String(
+    extra.status_message ||
+      extra.transaction_state ||
+      extra.return_code ||
+      extra.processor_response_code ||
+      ''
+  ).trim();
+
+  let statusMessage = rawStatusMessage;
+  if (!statusMessage && extraReason) {
+    statusMessage = extraReason;
+  } else if (
+    statusMessage &&
+    extraReason &&
+    !statusMessage.toLowerCase().includes(extraReason.toLowerCase())
+  ) {
+    statusMessage = `${statusMessage} (${extraReason})`;
+  }
+
+  return {
+    txId,
+    status,
+    paymentMethodType,
+    paymentMethodLabel,
+    statusMessage,
+  };
+}
+
+/**
+ * Formats a clear, diagnostic rejection reason for Supabase `orders.error_detail` and admin alert emails.
+ */
+export function formatWompiFailureDetail(
+  source: 'Reconciliación Wompi' | 'Webhook Wompi',
+  tx: any
+): string {
+  const info = extractWompiFailureInfo(tx);
+  const parts = [
+    `${source}: Transacción ${info.txId || 'N/A'} en estado ${info.status || 'UNKNOWN'}`,
+    `Método: ${info.paymentMethodLabel}`,
+    `Motivo: ${info.statusMessage || 'Sin detalle adicional del banco/Wompi'}`,
+  ];
+  return parts.join(' | ');
 }
 
 /**
@@ -121,6 +217,11 @@ export async function verifyOrderWithWompi(
 
   const { privateKey, publicKey, hasPrivateKey, primaryBaseUrl, secondaryBaseUrl } =
     getWompiConfig();
+  const bearerKey = hasPrivateKey ? privateKey : publicKey;
+  const authHeaders: Record<string, string> =
+    bearerKey && bearerKey !== 'pub_test_'
+      ? { Authorization: `Bearer ${bearerKey}` }
+      : {};
   const txIdToLookup = options?.wompiTxId?.trim() || order.paymentId?.trim();
 
   let matchedTransactions: any[] = [];
@@ -130,6 +231,8 @@ export async function verifyOrderWithWompi(
     for (const baseUrl of [primaryBaseUrl, secondaryBaseUrl]) {
       try {
         const res = await fetch(`${baseUrl}/v1/transactions/${encodeURIComponent(txIdToLookup)}`, {
+          method: 'GET',
+          headers: authHeaders,
           cache: 'no-store',
         });
         if (res.ok) {
@@ -147,16 +250,13 @@ export async function verifyOrderWithWompi(
 
   // 2. Query by reference (?reference={orderId}) using WOMPI_PRIVATE_KEY (or publicKey fallback)
   if (matchedTransactions.length === 0) {
-    const bearerKey = hasPrivateKey ? privateKey : publicKey;
     if (bearerKey && bearerKey !== 'pub_test_') {
       for (const baseUrl of [primaryBaseUrl, secondaryBaseUrl]) {
         try {
           const url = `${baseUrl}/v1/transactions?reference=${encodeURIComponent(orderId)}`;
           const res = await fetch(url, {
             method: 'GET',
-            headers: {
-              Authorization: `Bearer ${bearerKey}`,
-            },
+            headers: authHeaders,
             cache: 'no-store',
           });
 
@@ -248,8 +348,10 @@ export async function verifyOrderWithWompi(
 
   // Otherwise inspect the most recent transaction
   const latestTx = matchedTransactions[0];
-  const latestStatus = String(latestTx.status || '').toUpperCase();
-  const latestId = String(latestTx.id || '');
+  const failureInfo = extractWompiFailureInfo(latestTx);
+  const latestStatus = failureInfo.status;
+  const latestId = failureInfo.txId;
+  const formattedFailureDetail = formatWompiFailureDetail('Reconciliación Wompi', latestTx);
 
   if (
     options?.autoRejectOnDecline &&
@@ -259,10 +361,7 @@ export async function verifyOrderWithWompi(
     const ageMs = Date.now() - order.createdAt;
     if (ageMs >= 10 * 60 * 1000) {
       const tickets = await getDynamicTickets(order.stageId, true, true);
-      await rejectOrder(
-        orderId,
-        `Reconciliación Wompi: Transacción ${latestId} en estado ${latestStatus}`
-      );
+      await rejectOrder(orderId, formattedFailureDetail);
       await releaseLock(order.ticketId, order.sessionToken, tickets).catch(() => {});
 
       return {
@@ -272,7 +371,11 @@ export async function verifyOrderWithWompi(
         synced: true,
         paymentId: latestId,
         wompiStatus: latestStatus,
-        message: `La transacción ${latestId} en Wompi figura como ${latestStatus}. La orden fue marcada como rechazada.`,
+        wompiStatusMessage: failureInfo.statusMessage || undefined,
+        wompiPaymentMethodType: failureInfo.paymentMethodType || undefined,
+        wompiPaymentMethodLabel: failureInfo.paymentMethodLabel || undefined,
+        errorDetail: formattedFailureDetail,
+        message: `La transacción ${latestId} en Wompi figura como ${latestStatus} (${failureInfo.paymentMethodLabel}${failureInfo.statusMessage ? ` - ${failureInfo.statusMessage}` : ''}). La orden fue marcada como rechazada.`,
       };
     }
   }
@@ -284,7 +387,13 @@ export async function verifyOrderWithWompi(
     synced: false,
     paymentId: latestId,
     wompiStatus: latestStatus,
-    message: `Transacción ${latestId} encontrada en Wompi con estado: ${latestStatus}.`,
+    wompiStatusMessage: failureInfo.statusMessage || undefined,
+    wompiPaymentMethodType: failureInfo.paymentMethodType || undefined,
+    wompiPaymentMethodLabel: failureInfo.paymentMethodLabel || undefined,
+    errorDetail: ['DECLINED', 'VOIDED', 'ERROR'].includes(latestStatus)
+      ? formattedFailureDetail
+      : undefined,
+    message: `Transacción ${latestId} encontrada en Wompi con estado: ${latestStatus} (${failureInfo.paymentMethodLabel}${failureInfo.statusMessage ? ` - ${failureInfo.statusMessage}` : ''}).`,
   };
 }
 

@@ -333,6 +333,319 @@ export async function sendConfirmationEmail({ ticketId, orderId, buyerInfo, quan
   });
 }
 
+const BOHO_WHATSAPP_PHONE = '573233114995';
+
+function escapeHtml(value: string): string {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Builds the bilingual Boho Sunday HTML email sent to a buyer when their payment fails
+ * on Wompi or Mercado Pago, guiding them to check with their bank/gateway, try the
+ * alternative payment method, or reach out via WhatsApp for immediate assistance.
+ */
+export function buildPaymentFailedRecoveryHtml({
+  buyerName,
+  ticketName,
+  orderId,
+  paymentMethod = 'wompi',
+  locale,
+}: {
+  buyerName?: string;
+  ticketName?: string;
+  orderId?: string;
+  paymentMethod?: 'wompi' | 'mercadopago' | string;
+  locale?: string;
+}): { subject: string; html: string } {
+  const isEnglish = (locale || '').toLowerCase() === 'en';
+  const isMercadoPago = String(paymentMethod || '').toLowerCase() === 'mercadopago';
+  const failedGateway = isMercadoPago ? 'Mercado Pago' : 'Wompi';
+  const alternativeGateway = isMercadoPago ? 'Wompi' : 'Mercado Pago';
+
+  const cleanSiteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://bohosunday.com').replace(/\/$/, '');
+  const retryUrl = isEnglish ? `${cleanSiteUrl}/en` : cleanSiteUrl;
+
+  const firstName = (buyerName || '').trim().split(/\s+/)[0] || '';
+  const safeFirstName = escapeHtml(firstName);
+  const safeTicketName = escapeHtml((ticketName || '').trim());
+  const safeOrderId = escapeHtml((orderId || '').trim());
+
+  const whatsappText = isEnglish
+    ? `Hi Boho Sunday! My payment with ${failedGateway} did not go through${ticketName ? ` for ${ticketName}` : ''}${orderId ? ` (Order: ${orderId})` : ''}. Could you please help me complete my reservation?`
+    : `Hola Boho Sunday, mi pago con ${failedGateway} fue rechazado${ticketName ? ` para ${ticketName}` : ''}${orderId ? ` (Orden: ${orderId})` : ''}. ¿Me podrían ayudar a completar mi compra?`;
+  const whatsappUrl = `https://api.whatsapp.com/send?phone=${BOHO_WHATSAPP_PHONE}&text=${encodeURIComponent(whatsappText)}`;
+
+  const subject = isEnglish
+    ? `Your ${failedGateway} payment couldn't be completed — We can help with your Boho Sunday reservation`
+    : `Tu pago con ${failedGateway} no pudo completarse — Te ayudamos con tu reserva en Boho Sunday`;
+
+  const greeting = isEnglish
+    ? (safeFirstName ? `Hi <strong>${safeFirstName}</strong>,` : 'Hello,')
+    : (safeFirstName ? `Hola <strong>${safeFirstName}</strong>,` : 'Hola,');
+
+  const headline = isEnglish
+    ? `Your payment with ${failedGateway} could not be processed`
+    : `Tu pago con ${failedGateway} no pudo ser aprobado`;
+
+  const introParagraph = isEnglish
+    ? `We noticed that your recent payment attempt through <strong>${failedGateway}</strong> was declined by the payment gateway or your bank, so your reservation could not be confirmed yet.`
+    : `Notamos que tu intento de pago a través de <strong>${failedGateway}</strong> fue rechazado por la pasarela de pago o por tu entidad bancaria, por lo que tu reserva aún no pudo confirmarse.`;
+
+  const optionsHeading = isEnglish
+    ? 'Here is how you can complete your purchase right away:'
+    : 'Puedes finalizar tu compra fácilmente con cualquiera de estas opciones:';
+
+  const option1Title = isEnglish
+    ? `1. Check with your bank or ${failedGateway} payment method`
+    : `1. Consulta con tu banco o medio de pago (${failedGateway})`;
+  const option1Body = isEnglish
+    ? 'Verify your available limit, daily online purchase cap, or bank security verification (OTP / 3DS / PSE) and try again.'
+    : 'Verifica tu cupo disponible, el tope diario para compras por internet o si tu banco requiere autorizar la transacción (código de seguridad / 3DS / PSE).';
+
+  const option2Title = isEnglish
+    ? `2. Try our other payment method: ${alternativeGateway}`
+    : `2. Usa el otro método de pago disponible: ${alternativeGateway}`;
+  const option2Body = isEnglish
+    ? `Return to our website and select <strong>${alternativeGateway}</strong> at checkout to complete your reservation smoothly.`
+    : `Vuelve a nuestra página web y selecciona <strong>${alternativeGateway}</strong> al momento de pagar para completar tu reserva sin contratiempos.`;
+
+  const option3Title = isEnglish
+    ? '3. Message us on WhatsApp for personal assistance'
+    : '3. Escríbenos por WhatsApp y te ayudamos personalmente';
+  const option3Body = isEnglish
+    ? 'Our reservations team is ready to guide you step by step and help you secure your spot.'
+    : 'Nuestro equipo de reservas está disponible para acompañarte paso a paso y ayudarte a asegurar tu reserva.';
+
+  const whatsappCta = isEnglish ? 'Chat with us on WhatsApp' : 'Hablar por WhatsApp';
+  const retryCta = isEnglish ? `Try again with ${alternativeGateway}` : `Reintentar con ${alternativeGateway}`;
+
+  const closingNote = isEnglish
+    ? 'If you already completed your reservation under a different order, you can safely ignore this message.'
+    : 'Si ya lograste completar tu reserva en otro intento, puedes hacer caso omiso a este correo.';
+
+  const orderSummaryBlock =
+    safeTicketName || safeOrderId
+      ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:#FAF8F5;border:1px solid #DFD6C7;border-radius:10px;margin:0 0 22px 0;">
+          <tr>
+            <td style="padding:14px 18px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#47311F;">
+              ${safeTicketName ? `<div style="margin-bottom:${safeOrderId ? '4px' : '0'};"><strong style="color:#686A54;text-transform:uppercase;font-size:11px;letter-spacing:0.6px;">${isEnglish ? 'Selected experience:' : 'Reserva seleccionada:'}</strong><br><span style="font-size:15px;font-weight:700;color:#231E1A;">${safeTicketName}</span></div>` : ''}
+              ${safeOrderId ? `<div><strong style="color:#686A54;text-transform:uppercase;font-size:11px;letter-spacing:0.6px;">${isEnglish ? 'Reference:' : 'Referencia:'}</strong> <span style="font-family:monospace;color:#231E1A;">${safeOrderId}</span></div>` : ''}
+            </td>
+          </tr>
+        </table>`
+      : '';
+
+  const html = `<!doctype html>
+<html lang="${isEnglish ? 'en' : 'es'}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="x-apple-disable-message-reformatting">
+  <meta name="color-scheme" content="light only">
+  <meta name="supported-color-schemes" content="light only">
+  <title>${escapeHtml(subject)}</title>
+  <style type="text/css">
+    :root { color-scheme: light only; supported-color-schemes: light only; }
+    html,body{margin:0!important;padding:0!important;width:100%!important;background:#F4EFE9;}
+    table,td{border-collapse:collapse!important;mso-table-lspace:0pt!important;mso-table-rspace:0pt!important;}
+    img{-ms-interpolation-mode:bicubic;border:0;outline:none;text-decoration:none;}
+    @media only screen and (max-width:600px){
+      .container-pad{padding:24px 20px!important;}
+      .cta-btn{display:block!important;width:100%!important;box-sizing:border-box!important;text-align:center!important;}
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;background-color:#F4EFE9;">
+  <center style="width:100%;background-color:#F4EFE9;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:#F4EFE9;">
+      <tr>
+        <td align="center" style="padding:16px 10px 28px 10px;">
+          <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#EAE0CE;border-radius:14px;overflow:hidden;border:1px solid #DFD6C7;">
+            <!-- Banner -->
+            <tr>
+              <td align="center" style="padding:0;line-height:0;font-size:0;background-color:#EAE0CE;">
+                <a href="${retryUrl}" target="_blank" style="display:block;text-decoration:none;">
+                  <img src="https://res.cloudinary.com/dow0dxajr/image/upload/v1795724723/image_1_1_ujwpxi.png" width="600" alt="Boho Sunday" style="display:block;width:100%;max-width:600px;height:auto;border:0;" />
+                </a>
+              </td>
+            </tr>
+
+            <!-- Main Card Body -->
+            <tr>
+              <td class="container-pad" style="padding:32px 36px 28px 36px;background-color:#EAE0CE;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:#FFFFFF;border-radius:12px;border:1px solid #E2D9CB;">
+                  <tr>
+                    <td style="padding:28px 26px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;color:#231E1A;">
+                      <p style="margin:0 0 8px 0;font-size:11px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:#9E9076;">
+                        BOHO SUNDAY · ${isEnglish ? 'PAYMENT ASSISTANCE' : 'ASISTENCIA DE PAGO'}
+                      </p>
+                      <h1 style="margin:0 0 18px 0;font-size:22px;line-height:1.3;font-weight:700;color:#231E1A;">
+                        ${headline}
+                      </h1>
+                      <p style="margin:0 0 14px 0;font-size:15px;line-height:1.6;color:#231E1A;">
+                        ${greeting}
+                      </p>
+                      <p style="margin:0 0 20px 0;font-size:15px;line-height:1.6;color:#47311F;">
+                        ${introParagraph}
+                      </p>
+
+                      ${orderSummaryBlock}
+
+                      <p style="margin:0 0 14px 0;font-size:14px;font-weight:700;color:#231E1A;">
+                        ${optionsHeading}
+                      </p>
+
+                      <!-- Option 1 -->
+                      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0 0 10px 0;background-color:#FAF8F5;border-left:4px solid #9E9076;border-radius:6px;">
+                        <tr>
+                          <td style="padding:12px 14px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;color:#47311F;">
+                            <strong style="color:#231E1A;">${option1Title}</strong><br>
+                            ${option1Body}
+                          </td>
+                        </tr>
+                      </table>
+
+                      <!-- Option 2 -->
+                      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0 0 10px 0;background-color:#FAF8F5;border-left:4px solid #686A54;border-radius:6px;">
+                        <tr>
+                          <td style="padding:12px 14px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;color:#47311F;">
+                            <strong style="color:#231E1A;">${option2Title}</strong><br>
+                            ${option2Body}
+                          </td>
+                        </tr>
+                      </table>
+
+                      <!-- Option 3 -->
+                      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0 0 24px 0;background-color:#FAF8F5;border-left:4px solid #25D366;border-radius:6px;">
+                        <tr>
+                          <td style="padding:12px 14px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;color:#47311F;">
+                            <strong style="color:#231E1A;">${option3Title}</strong><br>
+                            ${option3Body}
+                          </td>
+                        </tr>
+                      </table>
+
+                      <!-- CTAs -->
+                      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;">
+                        <tr>
+                          <td align="center" style="padding:0 0 10px 0;">
+                            <a href="${whatsappUrl}" target="_blank" class="cta-btn" style="display:inline-block;padding:14px 28px;background-color:#686A54;color:#FFFFFF;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:14px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;text-decoration:none;border-radius:10px;">
+                              💬 ${whatsappCta}
+                            </a>
+                          </td>
+                        </tr>
+                        <tr>
+                          <td align="center" style="padding:2px 0 0 0;">
+                            <a href="${retryUrl}" target="_blank" class="cta-btn" style="display:inline-block;padding:12px 26px;background-color:#EAE0CE;color:#231E1A;border:1px solid #9E9076;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;text-decoration:none;border-radius:10px;">
+                              ${retryCta}
+                            </a>
+                          </td>
+                        </tr>
+                      </table>
+
+                      <p style="margin:22px 0 0 0;font-size:12px;line-height:1.5;color:#7A6F5E;text-align:center;">
+                        ${closingNote}
+                      </p>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+            <!-- Footer -->
+            <tr>
+              <td align="center" style="padding:22px 20px;background-color:#1E1E1E;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;color:#D9D1C0;">
+                <p style="margin:0 0 6px 0;font-size:12px;letter-spacing:6px;text-transform:uppercase;color:#9E9076;">
+                  CASA CANDELA
+                </p>
+                <p style="margin:0 0 12px 0;font-size:12px;line-height:1.5;color:#D9D1C0;">
+                  Tafetanes, Vía Antigua a Sopetrán, Antioquia · <a href="https://www.casacandela.co" target="_blank" style="color:#D9D1C0;text-decoration:none;font-weight:700;">www.casacandela.co</a>
+                </p>
+                <table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td style="padding:0 8px;">
+                      <a href="https://www.instagram.com/casacandela.co/" target="_blank">
+                        <img src="https://e.hypermatic.com/0feda55cb30db8d1464c2097a3aad4bb.png" width="22" height="22" alt="Instagram" style="display:block;border:0;" />
+                      </a>
+                    </td>
+                    <td style="padding:0 8px;">
+                      <a href="https://www.facebook.com/casacandelaco" target="_blank">
+                        <img src="https://e.hypermatic.com/9b77b1191ee06a4222b39733471af6ef.png" width="22" height="22" alt="Facebook" style="display:block;border:0;" />
+                      </a>
+                    </td>
+                    <td style="padding:0 8px;">
+                      <a href="${whatsappUrl}" target="_blank">
+                        <img src="https://e.hypermatic.com/45e79b24e2181becd378fe3ec69a8cce.png" width="22" height="22" alt="WhatsApp" style="display:block;border:0;" />
+                      </a>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </center>
+</body>
+</html>`;
+
+  return { subject, html };
+}
+
+/**
+ * Sends a dedicated failed-payment recovery email (e.g. Wompi or Mercado Pago decline)
+ * guiding the buyer to check with their bank/gateway, switch to the alternative gateway,
+ * or reach out on WhatsApp for assistance.
+ */
+export async function sendPaymentFailedRecoveryEmail({
+  email,
+  buyerName,
+  ticketName,
+  orderId,
+  paymentMethod = 'wompi',
+  locale,
+}: {
+  email: string;
+  buyerName?: string;
+  ticketName?: string;
+  orderId?: string;
+  paymentMethod?: 'wompi' | 'mercadopago' | string;
+  locale?: string;
+}) {
+  const cleanEmail = (email || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    console.warn(`[Email Service] ⚠️ Skipping payment-failed recovery email: invalid email "${cleanEmail}"`);
+    return;
+  }
+
+  const transport = createTransport();
+  const fromAddress = process.env.EMAIL_FROM || '"Boho Sunday" <reservas@bohosunday.com>';
+  const { subject, html } = buildPaymentFailedRecoveryHtml({
+    buyerName,
+    ticketName,
+    orderId,
+    paymentMethod,
+    locale,
+  });
+
+  await transport.sendMail({
+    from: fromAddress,
+    to: cleanEmail,
+    subject,
+    html,
+  });
+
+  console.log(
+    `[Email Service] 📩 Payment-failed recovery email (${paymentMethod}, ${(locale || 'es').toUpperCase()}) sent to ${cleanEmail}`
+  );
+}
+
 /**
  * Sends an abandoned cart / failed payment recovery email to the buyer in ES or EN.
  */
@@ -403,7 +716,9 @@ export async function sendAdminNotificationEmail(order: OrderDetail, status: 'ap
       accesos_restantes: totalAccesos,
       status: jsonStatus,
       checksum: checksum,
+      payment_method: order.paymentMethod || 'wompi',
       payment_ref: order.paymentId || order.errorDetail || 'N/A',
+      error_detail: order.errorDetail || null,
       created_at: new Date(order.createdAt).toISOString(),
       ticket_price: ticket?.price || 0
     };
@@ -470,9 +785,21 @@ export async function sendAdminNotificationEmail(order: OrderDetail, status: 'ap
             <td style="padding: 8px 0;">${ticketName} (Cant: ${order.quantity})</td>
           </tr>
           <tr>
+            <td style="padding: 8px 0; font-weight: bold;">Pasarela:</td>
+            <td style="padding: 8px 0;">${order.paymentMethod === 'mercadopago' ? 'Mercado Pago' : 'Wompi'}</td>
+          </tr>
+          <tr>
             <td style="padding: 8px 0; font-weight: bold;">Referencia Pago:</td>
             <td style="padding: 8px 0; font-family: monospace;">${order.paymentId || order.errorDetail || 'N/A'}</td>
           </tr>
+          ${
+            status === 'rejected' && order.errorDetail && order.paymentId
+              ? `<tr>
+            <td style="padding: 8px 0; font-weight: bold;">Detalle Rechazo:</td>
+            <td style="padding: 8px 0; font-family: monospace;">${escapeHtml(order.errorDetail)}</td>
+          </tr>`
+              : ''
+          }
         </table>
         ${status === 'approved' ? '<p style="color: #2e7d32; font-weight: bold;">El código QR generado para el cliente ha sido adjuntado a este correo.</p>' : ''}
     `;

@@ -1,7 +1,8 @@
 import type { BuyerInfo } from '@/types/checkout';
 import { supabase } from './supabase';
 import { getActiveEdition } from './editions';
-import { sendAbandonedCartEmail } from './emailService';
+import { getDynamicTickets } from './tickets';
+import { sendAbandonedCartEmail, sendPaymentFailedRecoveryEmail } from './emailService';
 
 export const ABANDONED_CART_DELAY_MS = 10 * 60 * 1000; // 10 minutes
 
@@ -203,12 +204,16 @@ export async function triggerAbandonedCartForOrder({
   sessionToken,
   ticketId,
   buyerInfo,
+  paymentMethod,
+  errorDetail,
   reason,
 }: {
   orderId?: string;
   sessionToken?: string;
   ticketId?: string;
   buyerInfo?: BuyerInfo;
+  paymentMethod?: 'mercadopago' | 'wompi';
+  errorDetail?: string;
   reason: 'payment_failed' | 'timeout_10m';
 }): Promise<boolean> {
   try {
@@ -253,8 +258,16 @@ export async function triggerAbandonedCartForOrder({
       return false;
     }
 
+    let effectiveReason: 'payment_failed' | 'timeout_10m' = reason;
+    let detectedErrorDetail = errorDetail || targetRow?.error_detail || undefined;
+    const effectivePaymentMethod: 'mercadopago' | 'wompi' =
+      paymentMethod ||
+      (targetRow?.payment_method === 'mercadopago' ? 'mercadopago' : 'wompi');
+
     // If this is a 10-minute timeout on a real order (ORD-...), first reconcile directly with Wompi
     // so that if the user paid in Wompi and the webhook was delayed/lost, we auto-approve & send their QR instead!
+    // Also, if Wompi reports DECLINED/VOIDED/ERROR, upgrade to 'payment_failed' so the buyer receives
+    // the dedicated payment-failed assistance email instead of the generic abandoned cart email.
     if (
       reason === 'timeout_10m' &&
       targetRow?.order_id &&
@@ -263,12 +276,32 @@ export async function triggerAbandonedCartForOrder({
     ) {
       try {
         const { verifyOrderWithWompi } = await import('./wompiReconciliation');
-        const reconcileRes = await verifyOrderWithWompi(targetRow.order_id);
+        const reconcileRes = await verifyOrderWithWompi(targetRow.order_id, {
+          autoRejectOnDecline: true,
+        });
         if (reconcileRes.newStatus === 'approved') {
           console.log(
             `[AbandonedCart] 🎉 Order ${targetRow.order_id} was APPROVED in Wompi! Sent QR confirmation instead of abandoned cart email.`
           );
           return false;
+        }
+        if (reconcileRes.newStatus === 'rejected') {
+          console.log(
+            `[AbandonedCart] 💳 Order ${targetRow.order_id} was ${reconcileRes.wompiStatus} in Wompi and already processed via rejectOrder (admin + payment-failed recovery email).`
+          );
+          return true;
+        }
+        if (
+          reconcileRes.wompiStatus &&
+          ['DECLINED', 'VOIDED', 'ERROR'].includes(String(reconcileRes.wompiStatus).toUpperCase())
+        ) {
+          effectiveReason = 'payment_failed';
+          if (reconcileRes.errorDetail) {
+            detectedErrorDetail = reconcileRes.errorDetail;
+          }
+          console.log(
+            `[AbandonedCart] 💳 Order ${targetRow.order_id} was ${reconcileRes.wompiStatus} in Wompi. Upgrading recovery email to payment_failed.`
+          );
         }
       } catch (reconcileErr) {
         console.warn('[AbandonedCart] Could not pre-verify order with Wompi:', reconcileErr);
@@ -325,17 +358,20 @@ export async function triggerAbandonedCartForOrder({
           ...info,
           abandonedEmailSent: true,
           abandonedEmailSentAt: sentAtIso,
-          abandonedReason: reason,
+          abandonedReason: effectiveReason,
         };
 
         const isDraft = String(row.order_id).startsWith('DRAFT-');
         const nextStatus =
-          row.status === 'pending' && (isDraft || reason === 'timeout_10m')
+          row.status === 'pending' && (isDraft || effectiveReason === 'timeout_10m' || effectiveReason === 'payment_failed')
             ? 'rejected'
             : row.status;
         const nextErrorDetail =
+          detectedErrorDetail ||
           row.error_detail ||
-          (reason === 'timeout_10m' ? 'Carrito abandonado (10 minutos sin finalizar compra)' : 'Fallo en el proceso de compra');
+          (effectiveReason === 'timeout_10m'
+            ? 'Carrito abandonado (10 minutos sin finalizar compra)'
+            : 'Fallo en el proceso de compra');
 
         await supabase
           .from('orders')
@@ -361,12 +397,14 @@ export async function triggerAbandonedCartForOrder({
             trackAbandonedCart: true,
             abandonedEmailSent: true,
             abandonedEmailSentAt: sentAtIso,
-            abandonedReason: reason,
+            abandonedReason: effectiveReason,
           },
           quantity: 1,
-          payment_method: 'wompi',
+          payment_method: effectivePaymentMethod,
           status: 'rejected',
-          error_detail: reason === 'timeout_10m' ? 'Carrito abandonado (10 minutos)' : 'Fallo en compra',
+          error_detail:
+            detectedErrorDetail ||
+            (effectiveReason === 'timeout_10m' ? 'Carrito abandonado (10 minutos)' : 'Fallo en compra'),
           accesses_used: 0,
           edition_slug: activeEdition.slug,
           edition_name: activeEdition.name,
@@ -374,13 +412,46 @@ export async function triggerAbandonedCartForOrder({
         });
       }
 
-      // Send the recovery email
-      await sendAbandonedCartEmail({
-        email,
-        locale: mergedBuyerInfo.locale,
-      });
+      // Send the appropriate recovery email
+      if (effectiveReason === 'payment_failed') {
+        const effectiveTicketId = ticketId || targetRow?.ticket_id || '';
+        const effectiveOrderId = orderId || targetRow?.order_id || '';
+        let resolvedTicketName = '';
+        if (effectiveTicketId) {
+          try {
+            const tickets = await getDynamicTickets(undefined, true, true);
+            const matchedTicket = tickets.find(
+              (t) => t.id === effectiveTicketId || t.id.toLowerCase() === effectiveTicketId.toLowerCase()
+            );
+            if (matchedTicket) {
+              resolvedTicketName =
+                matchedTicket.stock === undefined && matchedTicket.number
+                  ? `${matchedTicket.name} #${matchedTicket.number}`
+                  : matchedTicket.name;
+            } else {
+              resolvedTicketName = effectiveTicketId.toUpperCase();
+            }
+          } catch {
+            resolvedTicketName = effectiveTicketId.toUpperCase();
+          }
+        }
 
-      console.log(`[AbandonedCart] ✅ Sent abandoned cart email to ${email} (Reason: ${reason})`);
+        await sendPaymentFailedRecoveryEmail({
+          email,
+          buyerName: mergedBuyerInfo.name,
+          ticketName: resolvedTicketName,
+          orderId: effectiveOrderId && !String(effectiveOrderId).startsWith('DRAFT-') ? effectiveOrderId : undefined,
+          paymentMethod: effectivePaymentMethod,
+          locale: mergedBuyerInfo.locale,
+        });
+      } else {
+        await sendAbandonedCartEmail({
+          email,
+          locale: mergedBuyerInfo.locale,
+        });
+      }
+
+      console.log(`[AbandonedCart] ✅ Sent recovery email to ${email} (Reason: ${effectiveReason}, Method: ${effectivePaymentMethod})`);
       return true;
     } finally {
       inFlightEmails.delete(email);
